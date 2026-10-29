@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg-base: #F5F3EF;
+    --bg-card: #FFFFFF;
+    --bg-card-hover: #FAF8F5;
+    --text-primary: #1A1A1A;
+    --text-secondary: #6B7280;
+    --text-tertiary: #9CA3AF;
+    --border: #E5E2DC;
+    --accent: #E8654A;
+    --accent-hover: #D4553B;
+    --accent-light: #FDEEE9;
+
+    --status-listening: #3B82F6;
+    --status-muted: #EF4444;
+    --status-processing: #F59E0B;
+    --status-idle: #10B981;
+    --status-disconnected: #6B7280;
+  }
+
+  body {
+    background-color: var(--bg-base);
+    color: var(--text-primary);
+    font-family: 'Inter', sans-serif;
+  }
+}
