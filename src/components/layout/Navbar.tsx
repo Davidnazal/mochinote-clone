@@ -2,15 +2,11 @@ import { useState } from 'react';
 import { NavLink, Link } from 'react-router-dom';
 import { Bot, Radio, LayoutDashboard, Menu, X } from 'lucide-react';
 import { DeviceStatusBadge } from '../ui/Badge';
-import type { DeviceState } from '../../types/database';
+import { useDevice } from '../../context/DeviceContext';
 
-export interface NavbarProps {
-  deviceState?: DeviceState;
-  isOnline?: boolean;
-}
-
-export function Navbar({ deviceState = 'idle', isOnline = true }: NavbarProps) {
+export function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { deviceState, isOnline } = useDevice();
 
   const navLinks = [
     {
