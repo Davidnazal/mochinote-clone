@@ -17,10 +17,13 @@ import { Card, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { SentimentBadge, UrgencyBadge } from '../components/ui/Badge';
 import { MetricCardSkeleton, Skeleton } from '../components/ui/Skeleton';
+import { useDevice } from '../context/DeviceContext';
+import demoMeetingsData from '../data/demo-meetings.json';
 import { supabase } from '../lib/supabase';
 import type { MeetingWithCounts } from '../types/database';
 
 export function DashboardView() {
+  const { isDemoMode } = useDevice();
   const [meetings, setMeetings] = useState<MeetingWithCounts[]>([]);
   const [pendingTasksCount, setPendingTasksCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -81,6 +84,20 @@ export function DashboardView() {
 
       setMeetings(mapped);
 
+      // Fallback to static demo data if in demo mode and no DB meetings (AC-063)
+      if (mapped.length === 0 && isDemoMode) {
+        const demoMapped: MeetingWithCounts[] = (demoMeetingsData as any[]).map((d) => ({
+          ...d,
+          task_count: d.action_items?.length || 0,
+          completed_task_count: d.action_items?.filter((a: any) => a.is_completed).length || 0,
+          decision_count: d.decisions?.length || 0,
+        }));
+        setMeetings(demoMapped);
+        setPendingTasksCount(
+          demoMapped.reduce((acc, m) => acc + (m.task_count - m.completed_task_count), 0)
+        );
+      }
+
       // 2. Fetch pending tasks aggregate (FR-4.2.1)
       const { count, error: tasksError } = await supabase
         .from('action_items')
@@ -92,7 +109,20 @@ export function DashboardView() {
       }
     } catch (err) {
       console.error('Error fetching dashboard data:', err);
-      setErrorMessage('Gagal memuat data dari database. Silakan periksa koneksi.');
+      if (isDemoMode) {
+        const demoMapped: MeetingWithCounts[] = (demoMeetingsData as any[]).map((d) => ({
+          ...d,
+          task_count: d.action_items?.length || 0,
+          completed_task_count: d.action_items?.filter((a: any) => a.is_completed).length || 0,
+          decision_count: d.decisions?.length || 0,
+        }));
+        setMeetings(demoMapped);
+        setPendingTasksCount(
+          demoMapped.reduce((acc, m) => acc + (m.task_count - m.completed_task_count), 0)
+        );
+      } else {
+        setErrorMessage('Gagal memuat data dari database. Silakan periksa koneksi.');
+      }
     } finally {
       setIsLoading(false);
     }

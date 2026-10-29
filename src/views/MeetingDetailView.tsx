@@ -21,6 +21,7 @@ import { Button } from '../components/ui/Button';
 import { SentimentBadge, UrgencyBadge } from '../components/ui/Badge';
 import { Skeleton } from '../components/ui/Skeleton';
 import { Toast } from '../components/ui/Toast';
+import demoMeetingsData from '../data/demo-meetings.json';
 import { supabase } from '../lib/supabase';
 import type { Meeting, Decision, ActionItem } from '../types/database';
 
@@ -69,7 +70,25 @@ export function MeetingDetailView() {
           .eq('id', id)
           .single();
 
-        if (mError) throw mError;
+        if (mError) {
+          // Check static demo fallback (AC-063)
+          const demoFound = (demoMeetingsData as any[]).find((d) => d.id === id);
+          if (demoFound) {
+            setMeeting(demoFound);
+            setDecisions(
+              (demoFound.decisions || []).map((content: string, idx: number) => ({
+                id: `demo-dec-${idx}`,
+                meeting_id: id,
+                content,
+                created_at: demoFound.started_at,
+              }))
+            );
+            setActionItems(demoFound.action_items || []);
+            return;
+          }
+          throw mError;
+        }
+
         setMeeting(meetingData);
 
         const { data: decisionsData } = await supabase

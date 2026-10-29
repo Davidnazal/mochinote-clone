@@ -43,6 +43,18 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     setSearchParams(newParams, { replace: true });
   }
 
+  // Keyboard shortcut Ctrl+Shift+D per AC-061
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
+        e.preventDefault();
+        setDemoMode(!isDemoMode);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isDemoMode]);
+
   // 1. Fetch initial status from Supabase
   useEffect(() => {
     async function fetchInitialStatus() {
