@@ -1,0 +1,66 @@
+[
+  {
+    "id": "demo-meeting-01",
+    "title": "Sprint 11 Planning: Arsitektur Hardware ESP32",
+    "started_at": "2026-10-28T09:00:00Z",
+    "ended_at": "2026-10-28T09:14:30Z",
+    "duration_seconds": 870,
+    "status": "completed",
+    "sentiment": "Produktif",
+    "urgency": "Normal",
+    "summary": "Tim mendiskusikan integrasi mikrokontroler ESP32-S3 dengan modul audio mikrofon I2S INMP441 dan layar bulat GC9A01. Pengujian awal transmisi paket data melalui protokol HTTP/WebSocket berjalan stabil dengan latensi rata-rata di bawah 200ms.\n\nDisepakati pula pembagian tugas untuk pengujian daya baterai LiPo serta fabrikasi housing 3D printing agar sensor mikrofon memiliki peredaman akustik yang optimal saat diletakkan di tengah meja rapat.",
+    "decisions": [
+      "Menggunakan frekuensi sampling 16kHz 16-bit mono untuk rekaman suara Mochi",
+      "Batas durasi standup harian ditetapkan maksimal 15 menit dengan sinyal lampu peringatan",
+      "Penyimpanan sementara audio lokal menggunakan buffer PSRAM ESP32-S3"
+    ],
+    "action_items": [
+      { "id": "task-01", "task": "Selesaikan desain casing 3D print untuk dudukan layar GC9A01", "assignee": "Budi", "is_completed": true },
+      { "id": "task-02", "task": "Uji efisiensi konsumsi arus ESP32 saat transmisi audio kontinu", "assignee": "Siti", "is_completed": true },
+      { "id": "task-03", "task": "Buat dokumentasi wiring diagram pin I2S dan SPI", "assignee": "Andi", "is_completed": false }
+    ],
+    "transcript": "[00:02] Budi: Selamat pagi rekan-rekan, mari kita buka sesi standup hari ini.\n[00:15] Siti: Progres modul I2S INMP441 sudah bisa menangkap audio dengan kejernihan baik pada jarak dua meter.\n[00:45] Andi: Tampilan dial GC9A01 juga sudah sinkron dengan timer countdown.\n[01:10] Budi: Apakah ada kendala pada transmisi data via WiFi?\n[01:25] Siti: Tidak ada, koneksi ke Supabase aman dan stabil.\n[02:00] Andi: Bagus, selanjutnya kita fokus pada integrasi dashboard antarmuka web.\n[02:30] Budi: Sepakat, mari kita lanjutkan pekerjaan masing-masing."
+  },
+  {
+    "id": "demo-meeting-02",
+    "title": "Evaluasi Skenario Demo Sidang PjBL",
+    "started_at": "2026-10-27T14:00:00Z",
+    "ended_at": "2026-10-27T14:12:15Z",
+    "duration_seconds": 735,
+    "status": "completed",
+    "sentiment": "Urgent Follow-up",
+    "urgency": "Urgent",
+    "summary": "Pertemuan mendadak untuk menyelaraskan skenario pengujian kriteria penerimaan Acceptance Criteria (AC-001 hingga AC-030) sebelum demonstrasi di hadapan penguji.\n\nFokus utama diarahkan pada ketahanan deteksi offline ketika koneksi terputus selama 30 detik serta akurasi ringkasan LLaMA 3 dalam memetakan PIC tugas.",
+    "decisions": [
+      "Menyiapkan mode simulasi offline langsung di dashboard untuk antisipasi kegagalan jaringan kampus",
+      "Menyediakan ekspor berkas format Markdown dan PDF siap cetak sebagai lampiran berkas laporan"
+    ],
+    "action_items": [
+      { "id": "task-04", "task": "Verifikasi seluruh kriteria AC prioritas P0 pada checklist", "assignee": "Andi", "is_completed": true },
+      { "id": "task-05", "task": "Siapkan slide presentasi dan video rekaman cadangan demo", "assignee": "Siti", "is_completed": false },
+      { "id": "task-06", "task": "Cetak dokumen SRS dan Acceptance Criteria rangkap dua", "assignee": "Budi", "is_completed": false }
+    ],
+    "transcript": "[00:01] Andi: Kita perlu memastikan demo sidang berjalan mulus tanpa kendala koneksi.\n[00:20] Budi: Sudah disiapkan fallback mode demo jika WiFi aula bermasalah.\n[00:50] Siti: Ringkasan AI juga harus langsung menampilkan PIC dengan jelas.\n[01:20] Andi: Semua tombol salin notulen dan cetak PDF sudah teruji.\n[02:00] Budi: Baik, kita siap untuk presentasi."
+  },
+  {
+    "id": "demo-meeting-03",
+    "title": "Review Integrasi Supabase Realtime CDC",
+    "started_at": "2026-10-26T10:30:00Z",
+    "ended_at": "2026-10-26T10:45:00Z",
+    "duration_seconds": 900,
+    "status": "completed",
+    "sentiment": "Diskusi Panjang",
+    "urgency": "Normal",
+    "summary": "Diskusi mendalam mengenai konfigurasi PostgreSQL Replica Identity Full dan publikasi tabel realtime supabase_realtime. Pengujian latensi membuktikan bahwa perubahan state status perangkat diterima oleh browser dalam waktu kurang dari satu detik.\n\nSeluruh tim menyepakati arsitektur Zero Cost Infrastructure menggunakan tier gratis Supabase dan platform hosting Vercel.",
+    "decisions": [
+      "Mengaktifkan Replica Identity Full pada tabel meetings dan device_status",
+      "Memastikan seluruh teks antarmuka mematuhi standar desain Warm Minimalism dan filter antislop"
+    ],
+    "action_items": [
+      { "id": "task-07", "task": "Lakukan audit kontras rasio warna teks terhadap background", "assignee": "Siti", "is_completed": true },
+      { "id": "task-08", "task": "Bersihkan kode dari karakter em dash dan buzzword AI", "assignee": "Andi", "is_completed": true },
+      { "id": "task-09", "task": "Jalankan build verifikasi tsc dan vite build", "assignee": "Budi", "is_completed": true }
+    ],
+    "transcript": "[00:03] Siti: Mari kita tinjau hasil pengujian WebSocket CDC.\n[00:30] Andi: Latensi dari UPDATE database ke UI rata-rata 350 milidetik.\n[01:05] Budi: Desain antarmuka Warm Minimalism juga terasa nyaman dibaca.\n[01:40] Siti: Semua task checklist sekarang mendukung optimistic update instan.\n[02:15] Budi: Mantap, integrasi berjalan sesuai rencana."
+  }
+]
