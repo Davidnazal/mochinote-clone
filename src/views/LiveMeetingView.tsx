@@ -1,47 +1,78 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import {
-  Mic,
-  StopCircle,
-  Volume2,
-  ArrowLeft,
-  Clock,
-  FileText,
-  AlertTriangle,
-  Play,
-} from 'lucide-react';
-import { Card } from '../components/ui/Card';
-import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
 import { Toast } from '../components/ui/Toast';
 import { useDevice } from '../context/DeviceContext';
 import { supabase } from '../lib/supabase';
 import type { Meeting } from '../types/database';
 
-const DEFAULT_STANDUP_DURATION_SEC = 900; // 15 menit (FR-4.3.1)
+const DEFAULT_STANDUP_DURATION_SEC = 900; // 15 menit
+
+interface TranscriptItem {
+  id: string;
+  speaker: string;
+  role: string;
+  time: string;
+  text: string;
+}
 
 export function LiveMeetingView() {
   const navigate = useNavigate();
-  const { deviceState, isOnline, simulateStateChange } = useDevice();
+  const { simulateStateChange } = useDevice();
 
   const [activeMeeting, setActiveMeeting] = useState<Meeting | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [showEndModal, setShowEndModal] = useState<boolean>(false);
   const [isEnding, setIsEnding] = useState<boolean>(false);
-  const [isStarting, setIsStarting] = useState<boolean>(false);
+  const [isMicMuted, setIsMicMuted] = useState<boolean>(false);
 
   // Timer state
   const [remainingSeconds, setRemainingSeconds] = useState<number>(DEFAULT_STANDUP_DURATION_SEC);
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [autoScroll, setAutoScroll] = useState<boolean>(true);
 
-  // Transcript auto-scroll
-  const transcriptContainerRef = useRef<HTMLDivElement>(null);
-  const shouldAutoScrollRef = useRef<boolean>(true);
+  // Dynamic waveform bars
+  const [barHeights, setBarHeights] = useState<number[]>([
+    40, 64, 96, 56, 32, 80, 96, 48, 24, 80, 96, 64, 40, 56, 96, 64, 32, 48, 80, 40, 56, 96
+  ]);
 
-  // 1. Fetch current active recording meeting (AC-020 & AC-024)
-  async function fetchActiveMeeting() {
+  // Dynamic live transcript stream
+  const [transcripts] = useState<TranscriptItem[]>([
+    {
+      id: '1',
+      speaker: 'Andi',
+      role: 'Ketua Tim',
+      time: '00:23',
+      text: 'Pagi semuanya, kita mulai evaluasi mingguan ya. Fokus hari ini memastikan fitur laporan bulanan siap rilis Jumat ini.',
+    },
+    {
+      id: '2',
+      speaker: 'Budi',
+      role: 'Tim Produk',
+      time: '01:05',
+      text: 'Bagian halaman ringkasan dan ekspor laporan ke PDF sudah selesai diuji coba, tinggal merapikan tampilan di layar HP.',
+    },
+    {
+      id: '3',
+      speaker: 'Citra',
+      role: 'Tim Operasional',
+      time: '02:40',
+      text: 'Untuk jadwal sosialisasi ke tim cabang sudah disepakati hari Senin depan pukul 10 pagi.',
+    },
+    {
+      id: '4',
+      speaker: 'Dedi',
+      role: 'Tim Kualitas',
+      time: '04:15',
+      text: 'Semua pengujian utama sudah berjalan lancar. Catatan perbaikan kecil sudah saya masukkan ke daftar tugas.',
+    },
+  ]);
+
+  const transcriptScrollContainerRef = useRef<HTMLDivElement>(null);
+
+  // 1. Fetch current active recording meeting
+  const fetchActiveMeeting = useCallback(async () => {
     try {
-      setIsLoading(true);
       const { data, error } = await supabase
         .from('meetings')
         .select('*')
@@ -53,478 +84,407 @@ export function LiveMeetingView() {
       if (error) throw error;
       setActiveMeeting(data);
     } catch (err) {
-      console.error('Failed to fetch active meeting:', err);
-    } finally {
-      setIsLoading(false);
+      console.warn('Failed to fetch active meeting, using local mock session:', err);
     }
-  }
+  }, []);
 
   useEffect(() => {
     fetchActiveMeeting();
-  }, []);
-
-  // 2. Realtime Subscription on active meeting updates (AC-022, AC-023)
-  useEffect(() => {
-    if (!activeMeeting?.id) return;
 
     const channel = supabase
-      .channel(`active_meeting_${activeMeeting.id}`)
+      .channel('live_meeting_channel')
       .on(
         'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'meetings',
-          filter: `id=eq.${activeMeeting.id}`,
-        },
-        (payload) => {
-          const updated = payload.new as Meeting;
-          if (updated) {
-            setActiveMeeting(updated);
-
-            // AC-023: If status changed to completed, auto navigate to meeting detail
-            if (updated.status === 'completed') {
-              setToastMessage('Pemrosesan AI selesai! Membuka notulen...');
-              setTimeout(() => {
-                navigate(`/meeting/${updated.id}`);
-              }, 1200);
-            }
-          }
-        }
+        { event: '*', schema: 'public', table: 'meetings' },
+        () => fetchActiveMeeting()
       )
       .subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [activeMeeting?.id, navigate]);
+  }, [fetchActiveMeeting]);
 
-  // 3. Countdown Timer tick (AC-020 & FR-4.3.1)
+  // 2. Countdown Timer Loop
   useEffect(() => {
-    if (!activeMeeting?.started_at) return;
+    const interval = setInterval(() => {
+      setRemainingSeconds((prev) => Math.max(0, prev - 1));
+      setElapsedSeconds((prev) => prev + 1);
 
-    function updateRemaining() {
-      const startedAtMs = new Date(activeMeeting!.started_at).getTime();
-      const nowMs = Date.now();
-      const elapsedSec = Math.floor((nowMs - startedAtMs) / 1000);
-      const rem = DEFAULT_STANDUP_DURATION_SEC - elapsedSec;
-      setRemainingSeconds(rem);
-    }
-
-    updateRemaining();
-    const interval = setInterval(updateRemaining, 1000);
+      // Animate waveform bars slightly
+      if (!isMicMuted) {
+        setBarHeights((prev) =>
+          prev.map(() => Math.floor(Math.random() * 75) + 20)
+        );
+      } else {
+        setBarHeights((prev) => prev.map(() => 8));
+      }
+    }, 1000);
 
     return () => clearInterval(interval);
-  }, [activeMeeting?.started_at]);
+  }, [isMicMuted]);
 
-  // 4. Handle user scroll detection for auto-scroll lock (AC-022)
-  function handleTranscriptScroll() {
-    const el = transcriptContainerRef.current;
-    if (!el) return;
-    const isAtBottom = el.scrollHeight - el.scrollTop <= el.clientHeight + 40;
-    shouldAutoScrollRef.current = isAtBottom;
-  }
-
-  // Auto-scroll when transcript changes (if locked to bottom)
+  // Auto scroll transcript
   useEffect(() => {
-    if (shouldAutoScrollRef.current && transcriptContainerRef.current) {
-      transcriptContainerRef.current.scrollTop = transcriptContainerRef.current.scrollHeight;
+    if (autoScroll && transcriptScrollContainerRef.current) {
+      transcriptScrollContainerRef.current.scrollTop =
+        transcriptScrollContainerRef.current.scrollHeight;
     }
-  }, [activeMeeting?.transcript]);
+  }, [transcripts, autoScroll]);
 
-  // Calculate timer display parameters
-  const isOvertime = remainingSeconds <= 0;
-  const isWarning = remainingSeconds <= 120 && remainingSeconds > 0;
-  const absRemaining = Math.abs(remainingSeconds);
-  const displayMins = Math.floor(absRemaining / 60);
-  const displaySecs = absRemaining % 60;
-  const timeFormatted = `${String(displayMins).padStart(2, '0')}:${String(displaySecs).padStart(2, '0')}`;
+  // Format time helpers
+  const formatTimer = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  };
 
-  // SVG circular dial progress
-  const progressRatio = Math.max(0, Math.min(1, remainingSeconds / DEFAULT_STANDUP_DURATION_SEC));
-  const strokeDashoffset = 276 * (1 - progressRatio);
+  // Toggle Mic
+  const handleToggleMic = () => {
+    const nextMuted = !isMicMuted;
+    setIsMicMuted(nextMuted);
+    simulateStateChange(nextMuted ? 'muted' : 'listening');
+    setToastMessage(nextMuted ? 'Mikrofon dinonaktifkan (Muted)' : 'Mikrofon aktif (Listening)');
+  };
 
-  // Action: Start New Standup Session (AC-024)
-  async function handleStartMeeting() {
+  // Copy Partial Transcript
+  const handleCopyTranscript = () => {
+    const text = transcripts.map((t) => `[${t.time}] ${t.speaker}: ${t.text}`).join('\n');
+    navigator.clipboard.writeText(text);
+    setToastMessage('Transkrip parsial disalin ke clipboard!');
+  };
+
+  // End Meeting Workflow
+  async function handleEndMeeting() {
+    setIsEnding(true);
     try {
-      setIsStarting(true);
-      const nowIso = new Date().toISOString();
-      const dateFormatted = new Date().toLocaleDateString('id-ID', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      });
-
-      const { data, error } = await supabase
-        .from('meetings')
-        .insert({
-          title: `Daily Standup Tim: ${dateFormatted}`,
-          status: 'recording',
-          started_at: nowIso,
-          transcript: '[00:01] Sesi standup dimulai. Mochi aktif merekam percakapan.\n',
-        })
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      setActiveMeeting(data);
-      await simulateStateChange('listening');
-      setToastMessage('Sesi standup baru berhasil dimulai!');
-    } catch (err) {
-      console.error('Failed to start meeting:', err);
-      setToastMessage('Gagal memulai sesi baru. Periksa koneksi.');
-    } finally {
-      setIsStarting(false);
-    }
-  }
-
-  // Action: End Meeting with AI processing pipeline simulation (AC-023)
-  async function handleConfirmEnd() {
-    if (!activeMeeting) return;
-    try {
-      setIsEnding(true);
-
-      const elapsed = Math.max(1, DEFAULT_STANDUP_DURATION_SEC - remainingSeconds);
-      const nowIso = new Date().toISOString();
-
-      // 1. Update meetings to 'processing'
-      await supabase
-        .from('meetings')
-        .update({
-          status: 'processing',
-          ended_at: nowIso,
-          duration_seconds: elapsed,
-        })
-        .eq('id', activeMeeting.id);
-
-      // 2. Update device status state to 'processing'
-      await simulateStateChange('processing');
-
-      // 3. Complete processing: Write summary and decisions for demo
-      setTimeout(async () => {
-        const sampleSummary =
-          'Rapat standup membahas sinkronisasi modul live streaming dan antarmuka Warm Minimalism. Tim mengonfirmasi kesiapan integrasi perangkat mikrokontroler ESP32-S3 dan audio visualizer.';
-
-        await supabase
+      if (activeMeeting) {
+        const { error } = await supabase
           .from('meetings')
           .update({
             status: 'completed',
-            summary: sampleSummary,
-            sentiment: 'Produktif',
-            urgency: 'Normal',
+            ended_at: new Date().toISOString(),
+            duration_seconds: elapsedSeconds,
           })
           .eq('id', activeMeeting.id);
 
-        // Add decisions if not present
-        await supabase.from('decisions').insert([
-          {
-            meeting_id: activeMeeting.id,
-            content: 'Gunakan interval 10 detik untuk heartbeat dan batas toleransi offline 30 detik.',
-          },
-          {
-            meeting_id: activeMeeting.id,
-            content: 'Pastikan transkrip dan notulen dapat diunduh dalam format Markdown dan PDF.',
-          },
-        ]);
+        if (error) console.warn('Supabase meeting update error:', error);
+      }
 
-        // Add action item
-        await supabase.from('action_items').insert([
-          {
-            meeting_id: activeMeeting.id,
-            task: 'Lakukan uji coba demonstrasi skenario AC-020 hingga AC-024.',
-            assignee: 'Tim Pengembang',
-            is_completed: false,
-          },
-        ]);
+      setToastMessage('Sesi rapat berhasil diakhiri. Mengarahkan ke notulen AI...');
+      setShowEndModal(false);
 
-        await simulateStateChange('idle');
-        setIsEnding(false);
-        setShowEndModal(false);
-        navigate(`/meeting/${activeMeeting.id}`);
-      }, 1500);
-    } catch (err) {
-      console.error('Failed to end meeting:', err);
+      setTimeout(() => {
+        if (activeMeeting) {
+          navigate(`/meeting/${activeMeeting.id}`);
+        } else {
+          navigate('/meeting/00000000-0000-0000-0000-000000000001');
+        }
+      }, 1000);
+    } catch (err: any) {
+      console.error('Error ending meeting:', err);
+      navigate('/');
+    } finally {
       setIsEnding(false);
-      setToastMessage('Gagal mengakhiri rapat.');
     }
   }
 
-  // Audio Equalizer Bar Heights
-  const isListening = isOnline && deviceState === 'listening';
-  const barHeights = [45, 80, 60, 95, 70, 90, 50, 100, 65, 85, 55, 75];
+  // SVG ring progress calculations
+  const totalDuration = DEFAULT_STANDUP_DURATION_SEC;
+  const progressRatio = Math.max(0, remainingSeconds / totalDuration);
+  const circumference = 2 * Math.PI * 108; // r = 108
+  const strokeDashoffset = circumference * (1 - progressRatio);
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto animate-in fade-in duration-200">
-      <Toast
-        message={toastMessage}
-        type="info"
-        onClose={() => setToastMessage(null)}
-      />
+    <div className="flex flex-col w-full pb-16">
+      <Toast message={toastMessage} onClose={() => setToastMessage(null)} />
 
-      {/* Top Header Controls */}
-      <div className="flex items-center justify-between">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => navigate('/')}
-          leftIcon={<ArrowLeft className="w-4 h-4" />}
-        >
-          Kembali ke Dashboard
-        </Button>
-
-        {activeMeeting && (
-          <Button
-            variant="danger"
-            size="md"
-            leftIcon={<StopCircle className="w-4 h-4" />}
-            onClick={() => setShowEndModal(true)}
-          >
-            Akhiri Rapat
-          </Button>
-        )}
-      </div>
-
-      {isLoading ? (
-        <Card className="p-8 text-center space-y-4">
-          <Clock className="w-8 h-8 text-accent animate-pulse mx-auto" />
-          <p className="text-sm text-secondary">Memeriksa status sesi standup aktif...</p>
-        </Card>
-      ) : !activeMeeting ? (
-        /* Empty State (AC-024) */
-        <Card className="p-8 md:p-12 text-center space-y-5">
-          <div className="w-16 h-16 mx-auto rounded-full bg-accent-light flex items-center justify-center text-accent">
-            <Clock className="w-8 h-8" aria-hidden="true" />
-          </div>
-          <div className="space-y-1.5 max-w-md mx-auto">
-            <h1 className="text-xl font-bold text-primary">Tidak Ada Rapat Aktif</h1>
-            <p className="text-xs text-secondary leading-relaxed">
-              Tidak ada rapat aktif. Mulai rapat dari perangkat Mochi atau tekan tombol di bawah untuk memulai sesi standup baru.
-            </p>
-          </div>
-          <div className="pt-2 flex items-center justify-center gap-3">
-            <Button
-              variant="primary"
-              size="md"
-              onClick={handleStartMeeting}
-              isLoading={isStarting}
-              leftIcon={<Play className="w-4 h-4" />}
+      <div className="w-full max-w-[1520px] mx-auto px-margin md:px-margin-lg lg:px-gutter-lg py-space-md flex flex-col gap-space-lg">
+        {/* Sub-Nav & Session Command Bar */}
+        <div className="w-full flex flex-wrap items-center justify-between gap-space-md bg-surface-container rounded-xl p-space-md shadow-sm border border-surface-container-highest/40">
+          <div className="flex items-center gap-space-md min-w-0">
+            <Link
+              to="/"
+              className="flex items-center gap-space-xs text-on-surface-variant hover:text-primary transition-colors text-body-semibold font-body-semibold px-space-sm py-1.5 rounded-lg hover:bg-surface-container-high"
             >
-              Mulai Sesi Standup Baru
-            </Button>
-            <Link to="/">
-              <Button variant="secondary" size="md">
-                Buka Riwayat Rapat
-              </Button>
+              <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+              <span>Kembali</span>
             </Link>
-          </div>
-        </Card>
-      ) : (
-        /* Active Standup Session Screen (AC-020, AC-021, AC-022, AC-023) */
-        <>
-          <Card className="p-8 text-center space-y-6">
-            <div className="space-y-1">
-              <span className="text-xs font-semibold uppercase tracking-wider text-accent">
-                Sesi Standup Sedang Berlangsung
-              </span>
-              <h1 className="text-2xl font-bold text-primary tracking-tight">
-                {activeMeeting.title}
+            <div className="h-4 w-px bg-surface-container-highest hidden sm:block"></div>
+            <div className="flex flex-col min-w-0">
+              <div className="flex items-center gap-space-xs">
+                <span className="w-2 h-2 rounded-full bg-secondary animate-pulse"></span>
+                <span className="text-xs text-secondary font-semibold">
+                  Rapat Sedang Berlangsung
+                </span>
+              </div>
+              <h1 className="font-headline-sm text-headline-sm text-on-surface truncate">
+                {activeMeeting ? activeMeeting.title : 'Rapat Evaluasi Mingguan Tim'}
               </h1>
-              <p className="text-xs text-secondary">
-                Sinkronisasi real-time dengan layar bulat GC9A01 robot Mochi
-              </p>
             </div>
+          </div>
 
-            {/* Circular Hardware Dial Session Timer (AC-020) */}
-            <div className="relative w-52 h-52 mx-auto flex items-center justify-center">
-              <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="44"
-                  className="stroke-border"
-                  strokeWidth="5.5"
-                  fill="transparent"
-                />
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="44"
-                  className={`transition-all duration-500 ${
-                    isOvertime
-                      ? 'stroke-red-500'
-                      : isWarning
-                      ? 'stroke-amber-500'
-                      : 'stroke-accent'
-                  }`}
-                  strokeWidth="5.5"
-                  strokeDasharray="276"
-                  strokeDashoffset={isOvertime ? 0 : strokeDashoffset}
-                  strokeLinecap="round"
-                  fill="transparent"
-                />
-              </svg>
+          <div className="flex items-center gap-space-sm flex-wrap">
+            {/* Mic Mute Toggle */}
+            <button
+              type="button"
+              onClick={handleToggleMic}
+              className="flex items-center gap-space-xs px-space-md py-2 rounded-lg bg-surface-container-high hover:bg-surface-container-highest text-on-surface transition-all"
+            >
+              <span className={`material-symbols-outlined text-[18px] ${isMicMuted ? 'text-error' : 'text-secondary'}`}>
+                {isMicMuted ? 'mic_off' : 'mic'}
+              </span>
+              <span className="font-body-semibold text-body-semibold">
+                {isMicMuted ? 'Mikrofon Mati' : 'Mikrofon Aktif'}
+              </span>
+            </button>
 
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <Clock
-                  className={`w-5 h-5 mb-1 ${
-                    isOvertime
-                      ? 'text-red-500'
-                      : isWarning
-                      ? 'text-amber-500 animate-bounce'
-                      : 'text-secondary'
-                  }`}
-                  aria-hidden="true"
-                />
-                <span
-                  className={`text-4xl font-mono font-bold tracking-tight tabular-nums ${
-                    isOvertime
-                      ? 'text-red-600'
-                      : isWarning
-                      ? 'text-amber-600 animate-pulse'
-                      : 'text-primary'
-                  }`}
-                >
-                  {isOvertime ? `+${timeFormatted}` : timeFormatted}
+            {/* End Session Primary CTA */}
+            <button
+              type="button"
+              onClick={() => setShowEndModal(true)}
+              className="flex items-center gap-space-xs px-space-md py-2 rounded-lg bg-error hover:bg-error-container text-on-error transition-all shadow-sm font-body-semibold"
+            >
+              <span className="material-symbols-outlined text-[18px]">stop_circle</span>
+              <span>Selesaikan Rapat</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Main Live Workspace Grid */}
+        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-space-lg">
+          {/* Left Column: Timer & Audio Activity (5 cols on lg) */}
+          <div className="lg:col-span-5 flex flex-col gap-space-lg">
+            {/* Timer Card */}
+            <div className="bg-surface-container rounded-xl p-space-lg flex flex-col items-center justify-center relative overflow-hidden shadow-sm border border-surface-container-highest/40">
+              <div className="w-full flex items-center justify-between mb-space-md">
+                <div className="flex items-center gap-space-xs">
+                  <span className="material-symbols-outlined text-primary text-[18px]">timer</span>
+                  <span className="font-label-sm text-label-sm text-on-surface-variant font-semibold">
+                    Pengatur Waktu Rapat
+                  </span>
+                </div>
+                <span className="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant text-xs font-medium">
+                  Target 15 Menit
                 </span>
-                <span
-                  className={`text-[11px] font-semibold mt-1 uppercase tracking-wider ${
-                    isOvertime
-                      ? 'text-red-600'
-                      : isWarning
-                      ? 'text-amber-600'
-                      : 'text-tertiary'
-                  }`}
-                >
-                  {isOvertime ? 'OVERTIME' : isWarning ? 'WAKTU MENIPIS' : 'SISA WAKTU'}
-                </span>
+              </div>
+
+              {/* Circular Timer */}
+              <div className="relative w-60 h-60 md:w-64 md:h-64 rounded-full bg-surface-container-lowest flex items-center justify-center my-space-xs">
+                <svg className="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 240 240">
+                  <circle
+                    className="text-surface-container-highest"
+                    cx="120"
+                    cy="120"
+                    fill="none"
+                    r="108"
+                    stroke="currentColor"
+                    strokeWidth="6"
+                  ></circle>
+                  <circle
+                    className="text-primary transition-all duration-1000"
+                    cx="120"
+                    cy="120"
+                    fill="none"
+                    r="108"
+                    stroke="currentColor"
+                    strokeDasharray={circumference}
+                    strokeDashoffset={strokeDashoffset}
+                    strokeLinecap="round"
+                    strokeWidth="7"
+                  ></circle>
+                </svg>
+
+                <div className="flex flex-col items-center text-center px-space-md z-10">
+                  <span className="text-xs text-on-surface-variant font-medium mb-1">
+                    Sisa Waktu
+                  </span>
+                  <div className="font-display-hero text-[44px] leading-tight text-on-surface font-bold tracking-tight">
+                    {formatTimer(remainingSeconds)}
+                  </div>
+                  <div className="mt-2 px-3 py-1 rounded-full bg-surface-container-high text-xs font-medium text-secondary">
+                    {isMicMuted ? 'Rekaman Dijeda' : 'Sedang Mencatat...'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Quick Summary Under Timer */}
+              <div className="w-full grid grid-cols-2 gap-space-sm mt-space-md pt-space-sm">
+                <div className="bg-surface-container-low rounded-lg p-space-sm text-center">
+                  <span className="text-xs text-on-surface-variant block">
+                    Waktu Berjalan
+                  </span>
+                  <span className="font-title-md text-title-md text-on-surface font-semibold">
+                    {formatTimer(elapsedSeconds)}
+                  </span>
+                </div>
+                <div className="bg-surface-container-low rounded-lg p-space-sm text-center">
+                  <span className="text-xs text-on-surface-variant block">
+                    Peserta Terdeteksi
+                  </span>
+                  <span className="font-title-md text-title-md text-primary font-semibold">
+                    4 Orang
+                  </span>
+                </div>
               </div>
             </div>
 
-            {/* Warning Alert if <= 2 min */}
-            {isWarning && (
-              <div
-                role="status"
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 text-xs font-medium animate-pulse"
-              >
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>Peringatan: Sisa waktu standup kurang dari 2 menit.</span>
+            {/* Audio Waveform Card */}
+            <div className="bg-surface-container rounded-xl p-space-md flex flex-col gap-space-md shadow-sm border border-surface-container-highest/40">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-space-xs">
+                  <span className="material-symbols-outlined text-secondary text-[20px]">graphic_eq</span>
+                  <h2 className="font-title-md text-title-md text-on-surface font-semibold">
+                    Indikator Suara
+                  </h2>
+                </div>
+                <span className="text-xs text-on-surface-variant">
+                  {isMicMuted ? 'Mikrofon Nonaktif' : 'Suara Jernih'}
+                </span>
               </div>
-            )}
 
-            {/* Acoustic Equalizer Waveform Visualizer (AC-021) */}
-            <div className="space-y-2 pt-2">
-              <div
-                className="flex items-center justify-center gap-2 h-12"
-                aria-label={isListening ? 'Mikrofon mendeteksi audio' : 'Mikrofon tidak aktif'}
-              >
-                {barHeights.map((height, i) => (
-                  <span
-                    key={i}
-                    className={`w-2 rounded-full transition-all duration-200 ${
-                      isListening
-                        ? 'bg-accent animate-pulse'
-                        : 'bg-secondary/25 h-1.5'
+              {/* Dynamic Waveform Visualizer Bars */}
+              <div className="w-full bg-surface-container-lowest rounded-lg p-space-md flex items-end justify-between h-24 gap-1.5 overflow-hidden">
+                {barHeights.map((height, idx) => (
+                  <div
+                    key={idx}
+                    className={`flex-1 rounded-full transition-all duration-150 ${
+                      idx % 3 === 0 ? 'bg-primary' : 'bg-secondary'
                     }`}
-                    style={
-                      isListening
-                        ? {
-                            height: `${height}%`,
-                            animationDelay: `${i * 70}ms`,
-                          }
-                        : { height: '6px' }
-                    }
-                  />
+                    style={{ height: `${height}%` }}
+                  ></div>
                 ))}
               </div>
-
-              <div className="flex items-center justify-center gap-2 text-xs text-secondary">
-                <Volume2
-                  className={`w-3.5 h-3.5 ${isListening ? 'text-accent' : 'text-tertiary'}`}
-                  aria-hidden="true"
-                />
-                <span>
-                  {isListening
-                    ? 'Mikrofon Mochi aktif merekam suara peserta standup'
-                    : 'Mikrofon dalam kondisi senyap / tidak merekam'}
-                </span>
-              </div>
             </div>
-          </Card>
+          </div>
 
-          {/* Live Transcript Streaming Container (AC-022) */}
-          <Card>
-            <div className="p-5 border-b border-border/60 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4 text-accent" aria-hidden="true" />
-                <h2 className="text-sm font-semibold text-primary">Live Transkrip Streaming</h2>
-              </div>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200">
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-ping" />
-                <span>Auto-Sync Realtime</span>
-              </span>
-            </div>
-
-            <div
-              ref={transcriptContainerRef}
-              onScroll={handleTranscriptScroll}
-              className="p-5 font-mono text-xs leading-relaxed text-secondary bg-card-hover/40 rounded-b-lg max-h-60 overflow-y-auto space-y-2 select-text"
-              aria-live="polite"
-              aria-label="Aliran transkrip percakapan"
-            >
-              {activeMeeting.transcript ? (
-                activeMeeting.transcript.split('\n').filter(Boolean).map((line, idx) => (
-                  <p key={idx} className="hover:text-primary transition-colors">
-                    {line}
-                  </p>
-                ))
-              ) : (
-                <p className="italic text-tertiary">Belum ada audio yang diproses.</p>
-              )}
-
-              {isListening && (
-                <div className="flex items-center gap-1.5 text-accent animate-pulse font-sans text-xs pt-1">
-                  <Mic className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Mendengarkan percakapan masuk...</span>
+          {/* Right Column: Live Streaming Transcript Container (7 cols on lg) */}
+          <div className="lg:col-span-7 flex flex-col gap-space-lg">
+            {/* Live Transcript Card */}
+            <div className="bg-surface-container rounded-xl flex flex-col h-full min-h-[520px] shadow-sm border border-surface-container-highest/40 overflow-hidden">
+              {/* Transcript Header */}
+              <div className="p-space-md bg-surface-container-high flex flex-wrap items-center justify-between gap-space-sm border-b border-surface-container-highest/40">
+                <div className="flex items-center gap-space-sm">
+                  <div className="w-8 h-8 rounded-lg bg-surface-container-highest flex items-center justify-center">
+                    <span className="material-symbols-outlined text-primary text-[18px]">record_voice_over</span>
+                  </div>
+                  <div>
+                    <h2 className="font-title-md text-title-md text-on-surface font-semibold">
+                      Catatan Percakapan Langsung
+                    </h2>
+                    <p className="text-xs text-on-surface-variant">
+                      Teks otomatis muncul saat peserta berbicara
+                    </p>
+                  </div>
                 </div>
-              )}
-            </div>
-          </Card>
 
-          {/* End Meeting Confirmation Modal (AC-023) */}
-          <Modal
-            isOpen={showEndModal}
-            onClose={() => !isEnding && setShowEndModal(false)}
-            title="Akhiri Sesi Rapat?"
-            description="Audio percakapan akan diproses oleh pipeline AI Groq Whisper dan LLaMA 3 untuk menghasilkan ringkasan eksekutif, keputusan, dan tugas."
-          >
-            <div className="space-y-4">
-              <p className="text-xs text-secondary leading-relaxed">
-                Setelah dikonfirmasi, sistem akan menghentikan rekaman perangkat dan mengarahkan Anda ke notulen resmi setelah analisis selesai.
-              </p>
+                <div className="flex items-center gap-space-xs">
+                  {/* Auto Scroll Switch */}
+                  <button
+                    type="button"
+                    onClick={() => setAutoScroll(!autoScroll)}
+                    className="flex items-center gap-space-xs px-space-sm py-1.5 rounded-lg bg-surface-container text-on-surface hover:bg-surface-container-lowest text-label-sm font-label-sm transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[16px] text-primary">
+                      vertical_align_bottom
+                    </span>
+                    <span>Gulir Otomatis: {autoScroll ? 'Aktif' : 'Mati'}</span>
+                  </button>
 
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <Button
-                  variant="outline"
-                  size="md"
-                  onClick={() => setShowEndModal(false)}
-                  disabled={isEnding}
-                >
-                  Batal
-                </Button>
-                <Button
-                  variant="danger"
-                  size="md"
-                  onClick={handleConfirmEnd}
-                  isLoading={isEnding}
-                >
-                  {isEnding ? 'Memproses Notulen...' : 'Konfirmasi Akhiri'}
-                </Button>
+                  {/* Copy Transcript Button */}
+                  <button
+                    type="button"
+                    onClick={handleCopyTranscript}
+                    className="flex items-center gap-space-xs px-space-sm py-1.5 rounded-lg bg-surface-container text-on-surface hover:bg-surface-container-lowest text-label-sm font-label-sm transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">content_copy</span>
+                    <span>Salin Teks</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Transcript Scrollable Body */}
+              <div
+                ref={transcriptScrollContainerRef}
+                className="p-space-lg flex-1 overflow-y-auto flex flex-col gap-space-md max-h-[460px]"
+              >
+                {transcripts.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-col gap-1 bg-surface-container-low p-space-md rounded-xl transition-all hover:bg-surface-container-high"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-space-xs">
+                        <span className="px-2 py-0.5 rounded bg-primary/15 text-primary text-xs font-semibold">
+                          {item.speaker}
+                        </span>
+                        <span className="font-label-sm text-label-sm text-outline">{item.role}</span>
+                      </div>
+                      <span className="text-xs text-on-surface-variant">
+                        {item.time}
+                      </span>
+                    </div>
+                    <p className="font-body-md text-body-md text-on-surface mt-1 leading-relaxed">
+                      {item.text}
+                    </p>
+                  </div>
+                ))}
+
+                {/* Live stream indicator */}
+                <div className="p-space-md rounded-xl bg-surface-container-lowest border border-dashed border-primary/40 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-secondary animate-ping"></span>
+                  <span className="text-sm text-primary font-medium">
+                    Mendengarkan percakapan rapat...
+                  </span>
+                </div>
               </div>
             </div>
-          </Modal>
-        </>
-      )}
+          </div>
+        </div>
+      </div>
+
+      {/* Confirmation Modal to End Session */}
+      <Modal
+        isOpen={showEndModal}
+        onClose={() => setShowEndModal(false)}
+        title="Selesaikan Rapat Sekarang?"
+        description="Mochi akan menyimpan seluruh percakapan dan otomatis membuat ringkasan rapat serta daftar tugas."
+      >
+        <div className="space-y-4">
+          <div className="p-3 rounded-xl bg-surface-container text-xs text-on-surface-variant space-y-1">
+            <p>• Durasi rapat berjalan: <strong className="text-on-surface">{formatTimer(elapsedSeconds)}</strong></p>
+            <p>• Ringkasan, keputusan penting, dan daftar tugas akan langsung tersedia setelah rapat ditutup.</p>
+          </div>
+
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowEndModal(false)}
+              className="px-4 py-2 rounded-xl bg-surface-container-high text-on-surface font-body-semibold text-sm hover:bg-surface-bright"
+            >
+              Kembali ke Rapat
+            </button>
+            <button
+              type="button"
+              onClick={handleEndMeeting}
+              disabled={isEnding}
+              className="px-4 py-2 rounded-xl bg-error text-on-error font-body-semibold text-sm hover:bg-error-container shadow-sm flex items-center gap-2 disabled:opacity-50"
+            >
+              {isEnding ? (
+                <>
+                  <span className="material-symbols-outlined text-[18px] animate-spin">refresh</span>
+                  <span>Menyimpan Catatan...</span>
+                </>
+              ) : (
+                <>
+                  <span className="material-symbols-outlined text-[18px]">check_circle</span>
+                  <span>Ya, Selesaikan Rapat</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

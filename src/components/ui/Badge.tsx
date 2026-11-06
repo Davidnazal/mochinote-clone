@@ -15,33 +15,33 @@ export function DeviceStatusBadge({ state, className, isOnline = true }: DeviceS
   const config = {
     listening: {
       label: 'Listening',
-      icon: <Mic className="w-3.5 h-3.5 animate-pulse text-blue-600" aria-hidden="true" />,
-      dotClass: 'bg-blue-600 animate-ping',
-      containerClass: 'bg-blue-50 text-blue-800 border-blue-200',
+      icon: <Mic className="w-3.5 h-3.5 animate-pulse text-secondary" aria-hidden="true" />,
+      dotClass: 'bg-secondary animate-ping',
+      containerClass: 'bg-secondary/15 text-secondary shadow-[0_0_12px_rgba(173,198,255,0.2)]',
     },
     muted: {
       label: 'Muted',
-      icon: <MicOff className="w-3.5 h-3.5 text-red-600" aria-hidden="true" />,
-      dotClass: 'bg-red-600',
-      containerClass: 'bg-red-50 text-red-800 border-red-200',
+      icon: <MicOff className="w-3.5 h-3.5 text-error" aria-hidden="true" />,
+      dotClass: 'bg-error',
+      containerClass: 'bg-error/15 text-error',
     },
     processing: {
-      label: 'Processing',
-      icon: <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600" aria-hidden="true" />,
-      dotClass: 'bg-amber-600',
-      containerClass: 'bg-amber-50 text-amber-900 border-amber-200',
+      label: 'Processing AI',
+      icon: <Loader2 className="w-3.5 h-3.5 animate-spin text-tertiary" aria-hidden="true" />,
+      dotClass: 'bg-tertiary',
+      containerClass: 'bg-tertiary/15 text-tertiary',
     },
     idle: {
-      label: 'Idle',
-      icon: <Circle className="w-3 h-3 fill-emerald-600 text-emerald-600" aria-hidden="true" />,
-      dotClass: 'bg-emerald-600',
-      containerClass: 'bg-emerald-50 text-emerald-900 border-emerald-200',
+      label: 'Siap Merekam',
+      icon: <Circle className="w-3 h-3 fill-emerald-400 text-emerald-400" aria-hidden="true" />,
+      dotClass: 'bg-emerald-400',
+      containerClass: 'bg-surface-container-highest text-emerald-300',
     },
     disconnected: {
       label: 'Disconnected',
-      icon: <WifiOff className="w-3.5 h-3.5 text-gray-600" aria-hidden="true" />,
-      dotClass: 'bg-gray-500',
-      containerClass: 'bg-gray-100 text-gray-800 border-gray-300',
+      icon: <WifiOff className="w-3.5 h-3.5 text-outline" aria-hidden="true" />,
+      dotClass: 'bg-outline',
+      containerClass: 'bg-surface-container text-outline',
     },
   }[effectiveState];
 
@@ -51,20 +51,20 @@ export function DeviceStatusBadge({ state, className, isOnline = true }: DeviceS
       aria-label={`Status Perangkat: ${config.label}`}
       className={twMerge(
         clsx(
-          'inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-medium transition-all shadow-sm',
+          'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-caption-mono font-medium transition-all',
           config.containerClass,
           className
         )
       )}
     >
       <span className="relative flex h-2 w-2">
-        {effectiveState === 'listening' && (
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-        )}
-        <span className={twMerge(clsx('relative inline-flex rounded-full h-2 w-2', config.dotClass))}></span>
+        <span
+          className={twMerge('absolute inline-flex h-full w-full rounded-full opacity-75', config.dotClass)}
+        />
+        <span className={twMerge('relative inline-flex rounded-full h-2 w-2', config.dotClass.replace(' animate-ping', ''))} />
       </span>
-      {config.icon}
       <span>{config.label}</span>
+      {config.icon}
     </div>
   );
 }
@@ -77,27 +77,39 @@ export interface SentimentBadgeProps {
 export function SentimentBadge({ sentiment, className }: SentimentBadgeProps) {
   if (!sentiment) return null;
 
-  const normalized = sentiment.toLowerCase();
-  let colorStyles = 'bg-accent-light text-accent border-accent/20';
+  const getStyle = () => {
+    const s = sentiment.toLowerCase();
+    if (s.includes('produktif') || s.includes('positive') || s.includes('lancar')) {
+      return {
+        container: 'bg-surface-container-high text-emerald-300 border border-emerald-500/30',
+        dot: 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]',
+      };
+    }
+    if (s.includes('urgent') || s.includes('kritis') || s.includes('follow-up') || s.includes('kendala')) {
+      return {
+        container: 'bg-surface-container-high text-amber-300 border border-amber-500/30',
+        dot: 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.6)]',
+      };
+    }
+    return {
+      container: 'bg-surface-container-high text-secondary border border-secondary/30',
+      dot: 'bg-secondary shadow-[0_0_8px_rgba(173,198,255,0.6)]',
+    };
+  };
 
-  if (normalized.includes('produktif') || normalized.includes('lancar')) {
-    colorStyles = 'bg-emerald-50 text-emerald-800 border-emerald-200';
-  } else if (normalized.includes('urgent') || normalized.includes('kritis')) {
-    colorStyles = 'bg-red-50 text-red-800 border-red-200';
-  } else if (normalized.includes('panjang') || normalized.includes('diskusi')) {
-    colorStyles = 'bg-amber-50 text-amber-900 border-amber-200';
-  }
+  const style = getStyle();
 
   return (
     <span
       className={twMerge(
         clsx(
-          'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border',
-          colorStyles,
+          'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-label-sm text-[12px] font-medium tracking-wide',
+          style.container,
           className
         )
       )}
     >
+      <span className={twMerge('w-1.5 h-1.5 rounded-full', style.dot)} />
       {sentiment}
     </span>
   );
@@ -109,18 +121,24 @@ export interface UrgencyBadgeProps {
 }
 
 export function UrgencyBadge({ urgency, className }: UrgencyBadgeProps) {
-  const styles = {
-    Low: 'bg-gray-100 text-gray-800 border-gray-200',
-    Normal: 'bg-blue-50 text-blue-800 border-blue-200',
-    Urgent: 'bg-red-50 text-red-800 border-red-200 font-semibold',
-  }[urgency];
+  const getStyle = () => {
+    switch (urgency) {
+      case 'Urgent':
+        return 'bg-error/20 text-error border-error/40';
+      case 'Normal':
+        return 'bg-secondary/15 text-secondary border-secondary/30';
+      case 'Low':
+      default:
+        return 'bg-surface-container-highest text-on-surface-variant border-surface-container-highest';
+    }
+  };
 
   return (
     <span
       className={twMerge(
         clsx(
-          'inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border',
-          styles,
+          'inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-caption-mono font-medium uppercase tracking-wider',
+          getStyle(),
           className
         )
       )}

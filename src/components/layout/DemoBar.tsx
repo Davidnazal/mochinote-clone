@@ -1,6 +1,4 @@
-import { X, WifiOff, Heart } from 'lucide-react';
 import { useDevice } from '../../context/DeviceContext';
-import { Button } from '../ui/Button';
 import type { DeviceState } from '../../types/database';
 
 export function DemoBar() {
@@ -20,91 +18,98 @@ export function DemoBar() {
         <button
           type="button"
           onClick={() => setDemoMode(true)}
-          className="bg-card border border-border shadow-warm-md hover:border-accent text-secondary hover:text-accent px-3 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[38px]"
+          className="bg-surface-container-high hover:bg-surface-bright shadow-lg text-on-surface px-4 py-2 rounded-full text-xs font-caption-mono transition-all flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary min-h-[38px]"
           aria-label="Aktifkan Simulator Hardware Demo"
         >
-          <span className="w-2 h-2 rounded-full bg-accent animate-ping" />
+          <span className="w-2 h-2 rounded-full bg-tertiary animate-ping" />
           <span>Buka Demo Simulator</span>
         </button>
       </div>
     );
   }
 
-  const states: { label: string; state: DeviceState; color: string }[] = [
-    { label: 'Idle', state: 'idle', color: 'hover:bg-emerald-50 text-emerald-800' },
-    { label: 'Listening', state: 'listening', color: 'hover:bg-blue-50 text-blue-800' },
-    { label: 'Muted', state: 'muted', color: 'hover:bg-red-50 text-red-800' },
-    { label: 'Processing', state: 'processing', color: 'hover:bg-amber-50 text-amber-900' },
+  const states: { label: string; state: DeviceState; activeClass: string }[] = [
+    { label: 'Idle', state: 'idle', activeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' },
+    { label: 'Listening', state: 'listening', activeClass: 'bg-secondary/20 text-secondary border-secondary/40' },
+    { label: 'Muted', state: 'muted', activeClass: 'bg-error/20 text-error border-error/40' },
+    { label: 'Processing', state: 'processing', activeClass: 'bg-tertiary/20 text-tertiary border-tertiary/40' },
   ];
 
   return (
     <aside
       role="region"
       aria-label="Kontrol Simulator Hardware ESP32 Mochi"
-      className="bg-card/95 backdrop-blur-md border-b border-border shadow-warm-sm px-4 py-2.5 sticky top-16 z-30 animate-in slide-in-from-top-2 duration-150"
+      className="bg-surface-container-high/95 backdrop-blur-md border-b border-surface-container-highest shadow-md px-4 py-2 sticky top-16 z-30"
     >
-      <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div className="max-w-[1520px] mx-auto flex flex-wrap items-center justify-between gap-3 text-xs font-caption-mono">
         {/* Beacon Badge */}
         <div className="flex items-center gap-2 font-medium">
           <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-accent"></span>
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary opacity-75"></span>
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-tertiary"></span>
           </span>
-          <span className="font-semibold text-primary">DEMO SIMULATOR AKTIF</span>
-          <span className="text-secondary hidden sm:inline">
-            (Uji Realtime &amp; Skenario AC-001/AC-002)
+          <span className="font-semibold text-tertiary tracking-wider">DEMO MODE SIMULATOR</span>
+          <span className="text-on-surface-variant hidden sm:inline">
+            (PjBL Showcase • Tekan 'D' toggle mode, 'R' reset)
           </span>
         </div>
 
         {/* State Simulator Buttons */}
         <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-tertiary mr-1 hidden md:inline">Ubah State:</span>
-          {states.map((item) => (
-            <button
-              key={item.state}
-              type="button"
-              onClick={() => simulateStateChange(item.state)}
-              className={`px-2.5 py-1 rounded border text-xs font-medium transition-all ${
-                isOnline && deviceState === item.state
-                  ? 'bg-primary text-white border-primary shadow-xs'
-                  : 'bg-card border-border ' + item.color
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+          <span className="text-on-surface-variant mr-1 hidden md:inline">Simulasi State:</span>
+          {states.map((s) => {
+            const isActive = isOnline && deviceState === s.state;
+            return (
+              <button
+                key={s.state}
+                type="button"
+                onClick={() => simulateStateChange(s.state)}
+                className={`px-2.5 py-1 rounded-md border text-[11px] font-medium transition-all ${
+                  isActive
+                    ? `${s.activeClass} font-bold shadow-sm`
+                    : 'border-surface-container-highest bg-surface-container text-on-surface-variant hover:text-on-surface hover:bg-surface-bright'
+                }`}
+              >
+                {s.label}
+              </button>
+            );
+          })}
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={simulateDisconnect}
-            leftIcon={<WifiOff className="w-3 h-3 text-gray-500" />}
-            className="text-xs h-7 min-h-[30px] px-2 text-gray-700"
-            title="Simulasikan heartbeat > 30 detik untuk menguji status Disconnected"
-          >
-            Offline (&gt;30s)
-          </Button>
+          <div className="h-4 w-px bg-surface-container-highest mx-1 hidden sm:block"></div>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={simulateHeartbeat}
-            leftIcon={<Heart className="w-3 h-3 text-red-500 animate-pulse" />}
-            className="text-xs h-7 min-h-[30px] px-2 text-primary"
-            title="Kirim heartbeat baru untuk menghubungkan kembali"
-          >
-            Heartbeat
-          </Button>
-
+          {/* Simulate Disconnect / Offline Toggle */}
           <button
             type="button"
-            onClick={() => setDemoMode(false)}
-            aria-label="Tutup Toolbar Simulator Demo"
-            className="p-1 rounded text-secondary hover:text-primary hover:bg-card-hover ml-2"
+            onClick={simulateDisconnect}
+            className={`px-2.5 py-1 rounded-md border text-[11px] font-medium transition-all ${
+              !isOnline
+                ? 'bg-error/20 text-error border-error/50 font-bold'
+                : 'border-surface-container-highest bg-surface-container text-on-surface-variant hover:text-on-surface hover:bg-surface-bright'
+            }`}
           >
-            <X className="w-4 h-4" />
+            {isOnline ? 'Simulasi Drop WiFi' : 'Hubungkan Kembali'}
+          </button>
+
+          {/* Heartbeat pulse trigger */}
+          <button
+            type="button"
+            onClick={simulateHeartbeat}
+            title="Kirim 1 heartbeat ping ke Supabase"
+            className="p-1 rounded-md border border-surface-container-highest bg-surface-container text-on-surface-variant hover:text-primary transition-all ml-1"
+          >
+            <span className="material-symbols-outlined text-[16px]">favorite</span>
           </button>
         </div>
+
+        {/* Close Button */}
+        <button
+          type="button"
+          onClick={() => setDemoMode(false)}
+          className="p-1 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container"
+          aria-label="Tutup Simulator Demo"
+        >
+          <span className="material-symbols-outlined text-[16px]">close</span>
+        </button>
       </div>
     </aside>
   );

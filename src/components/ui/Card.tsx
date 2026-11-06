@@ -11,7 +11,7 @@ export function Card({
     <div
       className={twMerge(
         clsx(
-          'bg-card rounded-lg border border-border shadow-warm-sm transition-all',
+          'bg-surface-container rounded-xl shadow-sm transition-all',
           className
         )
       )}
@@ -29,7 +29,7 @@ export function CardHeader({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={twMerge(clsx('p-5 md:p-6 border-b border-border/60', className))}
+      className={twMerge(clsx('p-5 md:p-6 border-b border-surface-container-highest/40', className))}
       {...props}
     >
       {children}
@@ -45,7 +45,7 @@ export function CardTitle({
   return (
     <h3
       className={twMerge(
-        clsx('text-base md:text-lg font-semibold text-primary tracking-tight', className)
+        clsx('font-headline-sm text-headline-sm font-semibold text-on-surface tracking-tight', className)
       )}
       {...props}
     >
@@ -61,7 +61,9 @@ export function CardDescription({
 }: React.HTMLAttributes<HTMLParagraphElement>) {
   return (
     <p
-      className={twMerge(clsx('text-xs md:text-sm text-secondary mt-1', className))}
+      className={twMerge(
+        clsx('font-body-md text-body-md text-on-surface-variant mt-1', className)
+      )}
       {...props}
     >
       {children}
@@ -89,7 +91,10 @@ export function CardFooter({
   return (
     <div
       className={twMerge(
-        clsx('p-5 md:p-6 pt-0 flex items-center justify-between', className)
+        clsx(
+          'p-5 md:p-6 border-t border-surface-container-highest/40 flex items-center justify-between',
+          className
+        )
       )}
       {...props}
     >

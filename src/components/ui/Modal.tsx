@@ -1,5 +1,4 @@
-import React, { useEffect, useRef } from 'react';
-import { X } from 'lucide-react';
+import React, { useEffect, useRef, useId } from 'react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -21,7 +20,7 @@ export function Modal({
   className,
 }: ModalProps) {
   const modalRef = useRef<HTMLDivElement>(null);
-  const titleId = useRef(`modal-title-${Math.random().toString(36).slice(2, 9)}`).current;
+  const titleId = useId();
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -47,45 +46,46 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-primary/40 backdrop-blur-xs animate-in fade-in duration-150"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          onClose();
-        }
-      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md animate-in fade-in duration-150"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
     >
       <div
+        className="fixed inset-0"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+
+      <div
         ref={modalRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
         className={twMerge(
           clsx(
-            'bg-card rounded-lg border border-border shadow-warm-lg max-w-md w-full overflow-hidden animate-in zoom-in-95 duration-150',
+            'relative w-full max-w-lg bg-surface-container-high rounded-2xl border border-surface-container-highest p-6 shadow-ambient-lg z-10 animate-in zoom-in-95 duration-150',
             className
           )
         )}
       >
-        <div className="p-5 md:p-6 border-b border-border/60 flex items-center justify-between">
+        <div className="flex items-start justify-between pb-4 border-b border-surface-container-highest">
           <div>
-            <h2 id={titleId} className="text-lg font-semibold text-primary">
+            <h2 id={titleId} className="font-headline-sm text-headline-sm font-bold text-on-surface">
               {title}
             </h2>
             {description && (
-              <p className="text-xs text-secondary mt-1">{description}</p>
+              <p className="font-body-md text-body-md text-on-surface-variant mt-1">{description}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup jendela dialog"
-            className="rounded-md p-1.5 text-secondary hover:text-primary hover:bg-card-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="p-1 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            aria-label="Tutup Dialog"
           >
-            <X className="w-5 h-5" />
+            <span className="material-symbols-outlined text-[20px]">close</span>
           </button>
         </div>
 
-        <div className="p-5 md:p-6">{children}</div>
+        <div className="py-4 text-on-surface">{children}</div>
       </div>
     </div>
   );

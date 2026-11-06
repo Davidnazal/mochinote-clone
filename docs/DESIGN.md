@@ -13,12 +13,12 @@
 
 ## 1. Design Philosophy
 
-Desain Mochi Dashboard mengadopsi pendekatan **"Warm Minimalism"** — antarmuka bersih dengan latar hangat dan aksen coral/terracotta yang ramah, menjauh dari estetika dashboard gelap/techy yang dingin.
+Desain Mochi Dashboard mengadopsi sistem desain resmi Google Stitch: **"Ambient Hardware Companion"** (Project ID: `4998735605480099342`). Antarmuka bernuansa dark ambient modern (`#0d141d`) dengan perpaduan aksen indigo/periwinkle (`#c0c1ff`), aksen biru telemetry (`#adc6ff`), amber peringatan (`#ffb95f`), dan kartu-kartu kontras tinggi (`#192029` hingga `#2e353f`).
 
 Filosofi ini dipilih karena:
-- **Mochi adalah asisten rapat yang ramah** — bukan tool monitoring server. Warna hangat membuat pengguna merasa nyaman, bukan terintimidasi.
-- **Referensi desain** berasal dari gaya dashboard finansial modern yang mengutamakan *whitespace*, tipografi bersih, dan kartu-kartu berujung tumpul (*rounded cards*) dengan bayangan halus.
-- **Konsistensi cross-device** — warna aksen coral/terracotta pada dashboard menjadi jembatan visual ke LED NeoPixel pada robot fisik Mochi.
+- **Mochi adalah pendamping hardware fisik IoT (ESP32-S3)**: Nuansa gelap dengan aksen LED NeoPixel dan cermin display bulat GC9A01 memberikan pengalaman visual terintegrasi antara robot fisik di meja rapat dan layar monitor browser.
+- **Hierarki Informasi Akurat**: Tipografi Inter yang tajam dipadukan dengan JetBrains Mono untuk metrik telemetri audio & timer.
+- **Konsistensi Visual Antarmuka**: Seluruh layout disinkronkan secara 1:1 dari mockup desain Stitch (`stitch/01_overview.html`, `stitch/02_meeting_detail.html`, `stitch/03_live_session.html`).
 
 ---
 

@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 
 export interface ToastProps {
   message: string | null;
@@ -19,16 +18,16 @@ export function Toast({ message, type = 'success', onClose, duration = 3000 }: T
 
   if (!message) return null;
 
-  const styles = {
-    success: 'bg-emerald-50 border-emerald-300 text-emerald-900',
-    error: 'bg-red-50 border-red-300 text-red-900',
-    info: 'bg-blue-50 border-blue-300 text-blue-900',
+  const iconName = {
+    success: 'check_circle',
+    error: 'error',
+    info: 'info',
   }[type];
 
-  const icons = {
-    success: <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />,
-    error: <AlertCircle className="w-4 h-4 text-red-600 shrink-0" aria-hidden="true" />,
-    info: <Info className="w-4 h-4 text-blue-600 shrink-0" aria-hidden="true" />,
+  const iconColor = {
+    success: 'text-secondary',
+    error: 'text-error',
+    info: 'text-primary',
   }[type];
 
   return (
@@ -37,18 +36,16 @@ export function Toast({ message, type = 'success', onClose, duration = 3000 }: T
       aria-live="polite"
       className="fixed bottom-6 right-6 z-50 animate-in slide-in-from-bottom-3 duration-200"
     >
-      <div
-        className={`flex items-center gap-3 px-4 py-3 rounded-lg border shadow-warm-lg text-xs md:text-sm max-w-md ${styles}`}
-      >
-        {icons}
-        <span className="flex-1 font-medium">{message}</span>
+      <div className="flex items-center gap-space-sm px-space-md py-space-sm rounded-xl bg-surface-container-high text-on-surface shadow-ambient-lg border border-surface-container-highest text-sm max-w-md">
+        <span className={`material-symbols-outlined text-[20px] ${iconColor}`}>{iconName}</span>
+        <span className="flex-1 font-body-semibold text-body-semibold">{message}</span>
         <button
           type="button"
           onClick={onClose}
           aria-label="Tutup notifikasi"
-          className="p-1 rounded hover:bg-black/5 transition-colors"
+          className="p-1 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"
         >
-          <X className="w-3.5 h-3.5 opacity-70" />
+          <span className="material-symbols-outlined text-[16px]">close</span>
         </button>
       </div>
     </div>

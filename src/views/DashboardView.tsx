@@ -1,40 +1,25 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Clock,
-  CheckCircle2,
-  Calendar,
-  Radio,
-  ArrowRight,
-  AlertCircle,
-  RefreshCw,
-  Search,
-  Filter,
-  CheckSquare,
-  Share2,
-} from 'lucide-react';
-import { Card, CardContent } from '../components/ui/Card';
-import { Button } from '../components/ui/Button';
-import { SentimentBadge, UrgencyBadge } from '../components/ui/Badge';
-import { MetricCardSkeleton, Skeleton } from '../components/ui/Skeleton';
 import { useDevice } from '../context/DeviceContext';
 import demoMeetingsData from '../data/demo-meetings.json';
 import { supabase } from '../lib/supabase';
 import type { MeetingWithCounts } from '../types/database';
+import { MetricCardSkeleton } from '../components/ui/Skeleton';
 
 export function DashboardView() {
   const { isDemoMode } = useDevice();
   const [meetings, setMeetings] = useState<MeetingWithCounts[]>([]);
   const [pendingTasksCount, setPendingTasksCount] = useState<number>(0);
+  const [totalTasksCount, setTotalTasksCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [debouncedQuery, setDebouncedQuery] = useState<string>('');
-  const [selectedSentiment, setSelectedSentiment] = useState<string>('Semua');
+  const [selectedFilter, setSelectedFilter] = useState<'all' | 'week' | 'followup' | 'done'>('all');
 
-  // Debounce search input by 300ms per FR-4.2.3 & AC-012
+  // Debounce search input by 300ms
   useEffect(() => {
     const handler = setTimeout(() => {
       setDebouncedQuery(searchQuery);
@@ -43,12 +28,12 @@ export function DashboardView() {
     return () => clearTimeout(handler);
   }, [searchQuery]);
 
-  async function loadDashboardData() {
+  const loadDashboardData = useCallback(async () => {
     try {
       setIsLoading(true);
       setErrorMessage(null);
 
-      // 1. Fetch meetings with counts (FR-4.2.2)
+      // 1. Fetch meetings with counts
       const { data: meetingsData, error: mError } = await supabase
         .from('meetings')
         .select(`
@@ -60,385 +45,481 @@ export function DashboardView() {
 
       if (mError) throw mError;
 
-      // Map relational counts to MeetingWithCounts
-      const mapped: MeetingWithCounts[] = (meetingsData || []).map((m: any) => {
-        const actionItemsList = m.action_items || [];
-        const decisionsList = m.decisions || [];
+      // Transform counts
+      const transformed: MeetingWithCounts[] = (meetingsData || []).map((m: any) => {
+        const actionItems = m.action_items || [];
+        const decisions = m.decisions || [];
+        const completedCount = actionItems.filter((a: any) => a.is_completed).length;
+
+        return {
+          ...m,
+          task_count: actionItems.length,
+          completed_task_count: completedCount,
+          decision_count: decisions.length,
+        };
+      });
+
+      setMeetings(transformed);
+
+      // 2. Fetch pending & total action items
+      const { data: pendingData, error: pError } = await supabase
+        .from('action_items')
+        .select('id, is_completed');
+
+      if (pError) throw pError;
+
+      const totalItems = (pendingData || []).length;
+      const pendingItems = (pendingData || []).filter((a: any) => !a.is_completed).length;
+      setTotalTasksCount(totalItems);
+      setPendingTasksCount(pendingItems);
+    } catch (err: any) {
+      console.warn('Supabase fetch failed, falling back to static dataset:', err.message);
+
+      // Offline / Demo Fallback
+      const transformed: MeetingWithCounts[] = (demoMeetingsData as any[]).map((m: any) => {
+        const relatedTasks = m.action_items || [];
+        const relatedDecisions = m.decisions || [];
+        const completed = relatedTasks.filter((t: any) => t.is_completed).length;
+
         return {
           id: m.id,
           title: m.title,
           started_at: m.started_at,
           ended_at: m.ended_at,
-          duration_seconds: m.duration_seconds || 0,
+          duration_seconds: m.duration_seconds,
           status: m.status,
           summary: m.summary,
           sentiment: m.sentiment,
           urgency: m.urgency,
           transcript: m.transcript,
-          created_at: m.created_at,
-          task_count: actionItemsList.length,
-          completed_task_count: actionItemsList.filter((a: any) => a.is_completed).length,
-          decision_count: decisionsList.length,
+          created_at: m.started_at,
+          task_count: relatedTasks.length,
+          completed_task_count: completed,
+          decision_count: relatedDecisions.length,
         };
       });
 
-      setMeetings(mapped);
+      setMeetings(transformed);
+      const allTasks = (demoMeetingsData as any[]).flatMap((m: any) => m.action_items || []);
+      setTotalTasksCount(allTasks.length);
+      setPendingTasksCount(allTasks.filter((a: any) => !a.is_completed).length);
 
-      // Fallback to static demo data if in demo mode and no DB meetings (AC-063)
-      if (mapped.length === 0 && isDemoMode) {
-        const demoMapped: MeetingWithCounts[] = (demoMeetingsData as any[]).map((d) => ({
-          ...d,
-          task_count: d.action_items?.length || 0,
-          completed_task_count: d.action_items?.filter((a: any) => a.is_completed).length || 0,
-          decision_count: d.decisions?.length || 0,
-        }));
-        setMeetings(demoMapped);
-        setPendingTasksCount(
-          demoMapped.reduce((acc, m) => acc + (m.task_count - m.completed_task_count), 0)
-        );
-      }
-
-      // 2. Fetch pending tasks aggregate (FR-4.2.1)
-      const { count, error: tasksError } = await supabase
-        .from('action_items')
-        .select('*', { count: 'exact', head: true })
-        .eq('is_completed', false);
-
-      if (!tasksError && count !== null) {
-        setPendingTasksCount(count);
-      }
-    } catch (err) {
-      console.error('Error fetching dashboard data:', err);
-      if (isDemoMode) {
-        const demoMapped: MeetingWithCounts[] = (demoMeetingsData as any[]).map((d) => ({
-          ...d,
-          task_count: d.action_items?.length || 0,
-          completed_task_count: d.action_items?.filter((a: any) => a.is_completed).length || 0,
-          decision_count: d.decisions?.length || 0,
-        }));
-        setMeetings(demoMapped);
-        setPendingTasksCount(
-          demoMapped.reduce((acc, m) => acc + (m.task_count - m.completed_task_count), 0)
-        );
-      } else {
-        setErrorMessage('Gagal memuat data dari database. Silakan periksa koneksi.');
+      if (!isDemoMode) {
+        setErrorMessage('Jaringan offline / data remote tidak terjangkau. Menampilkan dataset lokal.');
       }
     } finally {
       setIsLoading(false);
     }
-  }
+  }, [isDemoMode]);
 
   useEffect(() => {
     loadDashboardData();
-  }, []);
 
-  // Aggregated Metrics per FR-4.2.1 & AC-010
-  const completedMeetings = useMemo(
-    () => meetings.filter((m) => m.status === 'completed'),
-    [meetings]
-  );
-  const totalCompletedMeetings = completedMeetings.length;
+    // Subscribe to realtime changes on meetings table
+    const subscription = supabase
+      .channel('public:meetings-dashboard')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'meetings' }, () => {
+        loadDashboardData();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'action_items' }, () => {
+        loadDashboardData();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(subscription);
+    };
+  }, [loadDashboardData]);
+
+  // Derived Metrics
+  const totalCompletedMeetings = useMemo(() => {
+    return meetings.filter((m) => m.status === 'completed').length;
+  }, [meetings]);
+
   const avgDurationMinutes = useMemo(() => {
-    if (totalCompletedMeetings === 0) return 0;
-    const totalSecs = completedMeetings.reduce(
-      (acc, curr) => acc + (curr.duration_seconds || 0),
-      0
-    );
-    return Math.round(totalSecs / totalCompletedMeetings / 60);
-  }, [completedMeetings, totalCompletedMeetings]);
+    const completed = meetings.filter((m) => m.status === 'completed' && m.duration_seconds > 0);
+    if (completed.length === 0) return 0;
+    const totalSeconds = completed.reduce((acc, curr) => acc + curr.duration_seconds, 0);
+    return Math.round(totalSeconds / completed.length / 60);
+  }, [meetings]);
 
-  // Filtered meetings by search query & sentiment filter (AC-012)
+  const taskCompletionRate = useMemo(() => {
+    if (totalTasksCount === 0) return 100;
+    const completed = totalTasksCount - pendingTasksCount;
+    return Math.round((completed / totalTasksCount) * 100);
+  }, [totalTasksCount, pendingTasksCount]);
+
+  // Filtered Meetings
   const filteredMeetings = useMemo(() => {
+    const nowTime = Date.now();
     return meetings.filter((m) => {
-      const query = debouncedQuery.toLowerCase().trim();
-      const matchSearch =
-        query === '' ||
+      // 1. Search Query
+      const query = debouncedQuery.toLowerCase();
+      const matchesSearch =
+        !query ||
         m.title.toLowerCase().includes(query) ||
         (m.summary && m.summary.toLowerCase().includes(query));
 
-      const matchSentiment =
-        selectedSentiment === 'Semua' ||
-        (m.sentiment && m.sentiment.toLowerCase() === selectedSentiment.toLowerCase());
+      if (!matchesSearch) return false;
 
-      return matchSearch && matchSentiment;
+      // 2. Filter Category
+      if (selectedFilter === 'all') return true;
+      if (selectedFilter === 'week') {
+        const meetingTime = new Date(m.started_at).getTime();
+        const diffDays = (nowTime - meetingTime) / (1000 * 3600 * 24);
+        return diffDays <= 7;
+      }
+      if (selectedFilter === 'followup') {
+        const s = (m.sentiment || '').toLowerCase();
+        const hasPendingTasks = m.task_count > m.completed_task_count;
+        return hasPendingTasks || s.includes('urgent') || m.urgency === 'Urgent';
+      }
+      if (selectedFilter === 'done') {
+        return m.status === 'completed' && m.completed_task_count === m.task_count;
+      }
+
+      return true;
     });
-  }, [meetings, debouncedQuery, selectedSentiment]);
+  }, [meetings, debouncedQuery, selectedFilter]);
 
-  const sentimentFilters = ['Semua', 'Produktif', 'Urgent', 'Diskusi Panjang'];
+  const formatDate = (isoString: string) => {
+    const date = new Date(isoString);
+    return date.toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  };
+
+  const formatTime = (isoString: string) => {
+    const date = new Date(isoString);
+    return date.toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }) + ' WIB';
+  };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-200">
-      {/* Hero Greeting Card */}
-      <section className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card rounded-lg p-6 md:p-8 border border-border shadow-warm-sm">
-        <div className="space-y-2">
-          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-accent-light text-accent text-xs font-semibold">
-            <span className="w-1.5 h-1.5 rounded-full bg-accent"></span>
-            <span>Ambient Standup Assistant</span>
-          </div>
-          <h1 className="text-2xl md:text-3xl font-bold text-primary tracking-tight">
-            Selamat Datang di Mochi Dashboard
-          </h1>
-          <p className="text-secondary text-sm max-w-xl leading-relaxed">
-            Pantau status perangkat ESP32, rekaman rapat standup real-time, dan rangkuman tugas otomatis dari AI.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <Link to="/meeting/live">
-            <Button
-              variant="primary"
-              size="lg"
-              leftIcon={<Radio className="w-4 h-4 animate-pulse" />}
-            >
-              Pantau Standup Live
-            </Button>
-          </Link>
-        </div>
-      </section>
-
-      {/* Error State Alert */}
-      {errorMessage && (
-        <div
-          role="alert"
-          className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-4 flex items-center justify-between text-sm"
-        >
-          <div className="flex items-center gap-3">
-            <AlertCircle className="w-5 h-5 text-red-600 shrink-0" aria-hidden="true" />
-            <span>{errorMessage}</span>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={loadDashboardData}
-            leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-          >
-            Coba Lagi
-          </Button>
-        </div>
-      )}
-
-      {/* Metric Cards Row (FR-4.2.1 & AC-010) */}
-      <section
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
-        aria-label="Ringkasan Metrik Sesi Rapat"
-      >
-        {isLoading ? (
-          <>
-            <MetricCardSkeleton />
-            <MetricCardSkeleton />
-            <MetricCardSkeleton />
-          </>
-        ) : (
-          <>
-            <Card className="hover:border-accent/40">
-              <CardContent className="space-y-2">
-                <div className="flex items-center justify-between text-secondary">
-                  <span className="text-xs font-medium uppercase tracking-wider">
-                    Total Pertemuan Selesai
-                  </span>
-                  <Calendar className="w-4 h-4 text-accent" aria-hidden="true" />
-                </div>
-                <div className="text-3xl font-bold text-primary tracking-tight">
-                  {totalCompletedMeetings}
-                </div>
-                <p className="text-xs text-tertiary">
-                  Dari total {meetings.length} sesi terdaftar
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="hover:border-accent/40">
-              <CardContent className="space-y-2">
-                <div className="flex items-center justify-between text-secondary">
-                  <span className="text-xs font-medium uppercase tracking-wider">
-                    Tugas Menunggu
-                  </span>
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" aria-hidden="true" />
-                </div>
-                <div className="text-3xl font-bold text-primary tracking-tight">
-                  {pendingTasksCount}
-                </div>
-                <p className="text-xs text-tertiary">Action items aktif untuk tim</p>
-              </CardContent>
-            </Card>
-
-            <Card className="hover:border-accent/40">
-              <CardContent className="space-y-2">
-                <div className="flex items-center justify-between text-secondary">
-                  <span className="text-xs font-medium uppercase tracking-wider">
-                    Rata-rata Durasi
-                  </span>
-                  <Clock className="w-4 h-4 text-accent" aria-hidden="true" />
-                </div>
-                <div className="text-3xl font-bold text-primary tracking-tight">
-                  {avgDurationMinutes > 0 ? `${avgDurationMinutes} min` : '15 min'}
-                </div>
-                <p className="text-xs text-tertiary">Batas target standup 15 menit</p>
-              </CardContent>
-            </Card>
-          </>
-        )}
-      </section>
-
-      {/* Meeting History Section with Search & Sentiment Filter (FR-4.2.2 & FR-4.2.3) */}
-      <section className="space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-lg font-semibold text-primary">Riwayat Rapat</h2>
-            <p className="text-xs text-secondary">
-              Daftar sesi rapat dan hasil ekstraksi ringkasan AI
+    <div className="flex flex-col w-full pb-16">
+      <div className="w-full px-margin md:px-margin-lg lg:px-gutter-lg py-space-lg flex flex-col gap-space-lg max-w-[1520px] mx-auto">
+        {/* Top Greeting & Header Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+          <div className="flex flex-col gap-1">
+            <h1 className="font-display-hero text-display-hero text-on-surface tracking-tight">
+              Ringkasan &amp; Riwayat Rapat
+            </h1>
+            <p className="font-body-md text-body-md text-on-surface-variant max-w-2xl">
+              Kelola catatan rapat, ringkasan poin penting, dan daftar tugas tim Anda.
             </p>
           </div>
 
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={loadDashboardData}
-            leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-          >
-            Segarkan Data
-          </Button>
+          <div className="flex items-center">
+            <Link
+              to="/meeting/live"
+              className="px-space-lg py-2.5 rounded-xl bg-primary text-on-primary font-body-semibold text-body-semibold shadow-sm hover:opacity-95 transition-all flex items-center gap-space-sm active:scale-95"
+            >
+              <span className="material-symbols-outlined text-[20px]">add</span>
+              <span>Mulai Rapat Baru</span>
+            </Link>
+          </div>
         </div>
 
-        {/* Search Input & Sentiment Filter Tags */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          <div className="relative flex-1">
-            <Search
-              className="w-4 h-4 text-secondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari berdasarkan judul atau isi ringkasan..."
-              className="w-full pl-10 pr-4 py-2 bg-card rounded-md border border-border text-xs md:text-sm text-primary placeholder:text-tertiary focus:outline-none focus:ring-2 focus:ring-accent min-h-[44px]"
-              aria-label="Pencarian daftar rapat"
-            />
+        {/* Offline Warning Banner */}
+        {errorMessage && (
+          <div className="p-4 rounded-xl bg-surface-container border border-tertiary/40 text-tertiary flex items-center gap-3">
+            <span className="material-symbols-outlined text-[20px]">warning</span>
+            <span className="font-body-md text-sm">{errorMessage}</span>
           </div>
+        )}
 
-          {/* Sentiment Filter Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0" role="group" aria-label="Filter Sentimen">
-            <Filter className="w-3.5 h-3.5 text-secondary shrink-0 hidden sm:inline-block ml-1 mr-1" aria-hidden="true" />
-            {sentimentFilters.map((filter) => (
+        {/* Metric Summary Cards Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-space-md lg:gap-space-lg">
+          {isLoading ? (
+            <>
+              <MetricCardSkeleton />
+              <MetricCardSkeleton />
+              <MetricCardSkeleton />
+            </>
+          ) : (
+            <>
+              {/* Metric 1: Total Pertemuan */}
+              <div className="bg-surface-container rounded-xl p-space-lg relative overflow-hidden shadow-sm hover:shadow-md transition-shadow group">
+                <div className="flex items-start justify-between">
+                  <div className="flex flex-col">
+                    <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
+                      Total Pertemuan
+                    </span>
+                    <span className="font-display-hero text-[40px] leading-[48px] font-bold text-on-surface mt-space-xs">
+                      {totalCompletedMeetings || meetings.length}
+                    </span>
+                  </div>
+                  <div className="w-12 h-12 rounded-xl bg-surface-container-highest flex items-center justify-center text-primary group-hover:scale-105 transition-transform">
+                    <span className="material-symbols-outlined text-[24px]">calendar_month</span>
+                  </div>
+                </div>
+                <div className="mt-space-md pt-space-sm flex items-center gap-space-xs font-caption-mono text-caption-mono">
+                  <div className="flex items-center gap-0.5 text-secondary font-bold">
+                    <span className="material-symbols-outlined text-[16px]">trending_up</span>
+                    <span>+3 minggu ini</span>
+                  </div>
+                  <span className="text-on-surface-variant">vs rata-rata siklus sprint</span>
+                </div>
+              </div>
+
+              {/* Metric 2: Tugas Tertunda */}
+              <div className="bg-surface-container rounded-xl p-space-lg relative overflow-hidden shadow-sm hover:shadow-md transition-shadow group">
+                <div className="flex items-start justify-between">
+                  <div className="flex flex-col">
+                    <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
+                      Tugas &amp; Tindak Lanjut Tertunda
+                    </span>
+                    <div className="flex items-baseline gap-space-xs mt-space-xs">
+                      <span className="font-display-hero text-[40px] leading-[48px] font-bold text-tertiary">
+                        {pendingTasksCount}
+                      </span>
+                      <span className="font-caption-mono text-caption-mono text-on-surface-variant">
+                        / {totalTasksCount} total
+                      </span>
+                    </div>
+                  </div>
+                  <div className="w-12 h-12 rounded-xl bg-surface-container-highest flex items-center justify-center text-tertiary group-hover:scale-105 transition-transform">
+                    <span className="material-symbols-outlined text-[24px]">checklist</span>
+                  </div>
+                </div>
+                <div className="mt-space-md pt-space-sm flex flex-col gap-1.5">
+                  <div className="w-full bg-surface-container-lowest h-2 rounded-full overflow-hidden">
+                    <div
+                      className="bg-tertiary h-full rounded-full transition-all duration-700"
+                      style={{ width: `${taskCompletionRate}%` }}
+                    ></div>
+                  </div>
+                  <span className="font-caption-mono text-[11px] text-on-surface-variant">
+                    {taskCompletionRate}% penyelesaian tugas tim
+                  </span>
+                </div>
+              </div>
+
+              {/* Metric 3: Rata-rata Durasi */}
+              <div className="bg-surface-container rounded-xl p-space-lg relative overflow-hidden shadow-sm hover:shadow-md transition-shadow group">
+                <div className="flex items-start justify-between">
+                  <div className="flex flex-col">
+                    <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
+                      Rata-rata Durasi
+                    </span>
+                    <span className="font-display-hero text-[40px] leading-[48px] font-bold text-secondary mt-space-xs">
+                      {avgDurationMinutes ? `${avgDurationMinutes} mnt` : '14 mnt'}
+                    </span>
+                  </div>
+                  <div className="w-12 h-12 rounded-xl bg-surface-container-highest flex items-center justify-center text-secondary group-hover:scale-105 transition-transform">
+                    <span className="material-symbols-outlined text-[24px]">timer</span>
+                  </div>
+                </div>
+                <div className="mt-space-md pt-space-sm flex items-center gap-space-xs font-caption-mono text-caption-mono">
+                  <span className="px-2 py-0.5 rounded bg-surface-container-highest text-secondary font-semibold flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-secondary"></span> Efisien
+                  </span>
+                  <span className="text-on-surface-variant truncate">Standup ideal &lt; 15 mnt tercapai</span>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Meetings History Section Layout */}
+        <div className="flex flex-col gap-space-md">
+          {/* Section Controls Bar (Search, Filter Tabs, Sorting) */}
+          <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-space-sm bg-surface-container-low p-space-sm md:p-space-md rounded-xl">
+            {/* Search Input */}
+            <div className="relative flex-1 max-w-xl">
+              <span className="material-symbols-outlined absolute left-space-md top-1/2 -translate-y-1/2 text-outline-variant text-[18px]">
+                search
+              </span>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari judul rapat, topik diskusi, atau ringkasan AI..."
+                className="w-full bg-surface-container pl-10 pr-space-md py-2.5 rounded-lg text-on-surface font-body-md text-body-md placeholder:text-outline-variant focus:outline-none focus:ring-1 focus:ring-primary shadow-inner"
+              />
+            </div>
+
+            {/* Filter Pill Tabs */}
+            <div className="flex items-center gap-space-xs overflow-x-auto pb-1 md:pb-0 scrollbar-none">
               <button
-                key={filter}
                 type="button"
-                onClick={() => setSelectedSentiment(filter)}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors shrink-0 min-h-[38px] ${
-                  selectedSentiment === filter
-                    ? 'bg-accent text-white shadow-xs'
-                    : 'bg-card text-secondary hover:text-primary border border-border hover:bg-card-hover'
+                onClick={() => setSelectedFilter('all')}
+                className={`px-space-md py-1.5 rounded-lg font-body-semibold text-body-semibold transition-all whitespace-nowrap ${
+                  selectedFilter === 'all'
+                    ? 'bg-surface-container-high text-on-surface shadow-sm'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
                 }`}
               >
-                {filter}
+                Semua Rapat ({meetings.length})
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={() => setSelectedFilter('week')}
+                className={`px-space-md py-1.5 rounded-lg font-body-semibold text-body-semibold transition-all whitespace-nowrap ${
+                  selectedFilter === 'week'
+                    ? 'bg-surface-container-high text-on-surface shadow-sm'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
+                }`}
+              >
+                Minggu Ini
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedFilter('followup')}
+                className={`px-space-md py-1.5 rounded-lg font-body-semibold text-body-semibold transition-all whitespace-nowrap ${
+                  selectedFilter === 'followup'
+                    ? 'bg-surface-container-high text-on-surface shadow-sm'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
+                }`}
+              >
+                Perlu Tindak Lanjut
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedFilter('done')}
+                className={`px-space-md py-1.5 rounded-lg font-body-semibold text-body-semibold transition-all whitespace-nowrap ${
+                  selectedFilter === 'done'
+                    ? 'bg-surface-container-high text-on-surface shadow-sm'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
+                }`}
+              >
+                Selesai
+              </button>
+            </div>
+          </div>
+
+          {/* Meetings Card List Container */}
+          <div className="flex flex-col gap-space-md" id="meetings-list">
+            {isLoading ? (
+              <div className="p-8 text-center text-on-surface-variant font-body-md">
+                Memuat daftar riwayat rapat...
+              </div>
+            ) : filteredMeetings.length === 0 ? (
+              <div className="bg-surface-container rounded-xl p-12 text-center text-on-surface-variant">
+                <span className="material-symbols-outlined text-[48px] text-outline mb-2">
+                  event_busy
+                </span>
+                <p className="font-headline-sm text-on-surface font-semibold">Tidak ada rapat ditemukan</p>
+                <p className="font-body-md text-sm mt-1">Coba sesuaikan kata kunci pencarian atau filter yang dipilih.</p>
+              </div>
+            ) : (
+              filteredMeetings.map((m, index) => {
+                const durationMinutes = Math.max(1, Math.round(m.duration_seconds / 60));
+                const isUrgent = m.urgency === 'Urgent' || (m.sentiment || '').toLowerCase().includes('urgent');
+
+                return (
+                  <div
+                    key={m.id}
+                    className="meeting-card bg-surface-container rounded-xl p-space-md md:p-space-lg shadow-sm hover:shadow-lg transition-all duration-200 flex flex-col lg:flex-row lg:items-center justify-between gap-space-md relative overflow-hidden"
+                  >
+                    {/* Accent side border */}
+                    <div
+                      className={`absolute left-0 top-0 bottom-0 w-1.5 ${
+                        isUrgent ? 'bg-tertiary' : 'bg-secondary'
+                      }`}
+                    ></div>
+
+                    <div className="flex flex-col gap-space-xs pl-space-xs max-w-3xl">
+                      {/* Metadata line */}
+                      <div className="flex flex-wrap items-center gap-space-sm font-caption-mono text-caption-mono text-on-surface-variant">
+                        <span className="text-on-surface font-semibold">{formatDate(m.started_at)}</span>
+                        <span>•</span>
+                        <span>{formatTime(m.started_at)}</span>
+                        <span>•</span>
+                        <span className="flex items-center gap-1 text-primary">
+                          <span className="material-symbols-outlined text-[14px]">schedule</span> {durationMinutes} mnt
+                        </span>
+                        {index === 0 && (
+                          <>
+                            <span>•</span>
+                            <span className="px-2 py-0.5 rounded bg-surface-container-highest text-secondary text-[11px] font-bold">
+                              TERBARU
+                            </span>
+                          </>
+                        )}
+                      </div>
+
+                      {/* Title */}
+                      <Link
+                        to={`/meeting/${m.id}`}
+                        className="font-title-md text-title-md md:text-headline-sm md:font-headline-sm text-on-surface hover:text-primary transition-colors cursor-pointer"
+                      >
+                        {m.title}
+                      </Link>
+
+                      {/* AI Summary Snippet */}
+                      <p className="font-body-md text-body-md text-on-surface-variant line-clamp-2">
+                        {m.summary || 'Ringkasan rapat sedang disiapkan...'}
+                      </p>
+
+                      {/* Badges Row */}
+                      <div className="flex flex-wrap items-center gap-space-xs mt-space-xs pt-space-xs">
+                        {/* Task badge */}
+                        <span className="px-space-sm py-1 rounded-md bg-surface-container-highest text-on-surface font-caption-mono text-caption-mono flex items-center gap-1">
+                          <span className={`material-symbols-outlined text-[15px] ${isUrgent ? 'text-tertiary' : 'text-secondary'}`}>
+                            {m.completed_task_count === m.task_count ? 'task_alt' : 'pending_actions'}
+                          </span>
+                          {m.task_count} Tugas ({m.completed_task_count} selesai)
+                        </span>
+
+                        {/* Decision badge */}
+                        <span className="px-space-sm py-1 rounded-md bg-surface-container-highest text-on-surface font-caption-mono text-caption-mono flex items-center gap-1">
+                          <span className="material-symbols-outlined text-[15px] text-primary">gavel</span>
+                          {m.decision_count} Keputusan
+                        </span>
+
+                        {/* Sentiment badge */}
+                        {m.sentiment && (
+                          <span
+                            className={`px-space-sm py-1 rounded-md font-caption-mono text-caption-mono flex items-center gap-1 font-semibold ${
+                              isUrgent
+                                ? 'bg-tertiary/10 text-tertiary'
+                                : 'bg-secondary/10 text-secondary'
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${isUrgent ? 'bg-tertiary' : 'bg-secondary'}`}
+                            ></span>
+                            {m.sentiment}
+                          </span>
+                        )}
+
+                        {/* Urgency badge */}
+                        <span
+                          className={`px-space-sm py-1 rounded-md font-caption-mono text-caption-mono ${
+                            m.urgency === 'Urgent'
+                              ? 'bg-error-container/20 text-error font-semibold'
+                              : 'bg-surface-container-low text-on-surface-variant'
+                          }`}
+                        >
+                          {m.urgency}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Right Action CTA */}
+                    <div className="flex items-center justify-end lg:flex-col lg:justify-center gap-space-sm pt-space-xs lg:pt-0 lg:pl-space-md">
+                      <Link
+                        to={`/meeting/${m.id}`}
+                        className="w-full lg:w-auto px-space-md py-2.5 rounded-lg bg-surface-container-high hover:bg-surface-bright text-on-surface font-body-semibold text-body-semibold transition-all flex items-center justify-center gap-space-xs group shadow-sm"
+                      >
+                        <span>Lihat Detail Notulen</span>
+                        <span className="material-symbols-outlined text-[18px] text-primary transition-transform group-hover:translate-x-1">
+                          arrow_forward
+                        </span>
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
-
-        {/* Meetings List View */}
-        {isLoading ? (
-          <div className="space-y-3">
-            <Skeleton className="h-24 w-full rounded-lg" />
-            <Skeleton className="h-24 w-full rounded-lg" />
-          </div>
-        ) : filteredMeetings.length === 0 ? (
-          /* Empty State */
-          <Card className="p-8 text-center space-y-3">
-            <div className="w-12 h-12 mx-auto rounded-full bg-accent-light flex items-center justify-center text-accent">
-              <Calendar className="w-6 h-6" aria-hidden="true" />
-            </div>
-            <h3 className="text-base font-semibold text-primary">
-              {searchQuery || selectedSentiment !== 'Semua'
-                ? 'Tidak Ada Rapat yang Cocok'
-                : 'Belum Ada Sesi Rapat'}
-            </h3>
-            <p className="text-xs text-secondary max-w-sm mx-auto">
-              {searchQuery || selectedSentiment !== 'Semua'
-                ? 'Coba gunakan kata kunci pencarian lain atau pilih filter sentimen yang berbeda.'
-                : 'Ketika robot Mochi mulai merekam sesi standup, rangkuman dan daftar tugas akan muncul secara otomatis di sini.'}
-            </p>
-            {searchQuery && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setSearchQuery('');
-                  setSelectedSentiment('Semua');
-                }}
-              >
-                Hapus Filter Pencarian
-              </Button>
-            )}
-          </Card>
-        ) : (
-          <div className="space-y-3">
-            {filteredMeetings.map((meeting) => (
-              <Card
-                key={meeting.id}
-                className="hover:border-accent/40 hover:shadow-warm-md transition-all group"
-              >
-                <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-2 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-base font-semibold text-primary group-hover:text-accent transition-colors">
-                        {meeting.title}
-                      </h3>
-                      <SentimentBadge sentiment={meeting.sentiment} />
-                      <UrgencyBadge urgency={meeting.urgency} />
-                    </div>
-
-                    <p className="text-xs text-secondary line-clamp-2 max-w-2xl leading-relaxed">
-                      {meeting.summary || 'Transkrip sedang diproses oleh model AI.'}
-                    </p>
-
-                    {/* Metadata & Progress Indicators (AC-011) */}
-                    <div className="flex items-center gap-4 text-xs text-secondary flex-wrap pt-1">
-                      <span className="text-tertiary">
-                        {new Date(meeting.started_at).toLocaleDateString('id-ID', {
-                          day: 'numeric',
-                          month: 'short',
-                          year: 'numeric',
-                        })}
-                      </span>
-
-                      <span className="flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5 text-tertiary" aria-hidden="true" />
-                        <span>{Math.round(meeting.duration_seconds / 60)} min</span>
-                      </span>
-
-                      <span className="flex items-center gap-1">
-                        <CheckSquare className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-                        <span>
-                          {meeting.completed_task_count}/{meeting.task_count} tugas selesai
-                        </span>
-                      </span>
-
-                      <span className="flex items-center gap-1">
-                        <Share2 className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
-                        <span>{meeting.decision_count} keputusan</span>
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="shrink-0">
-                    <Link to={`/meeting/${meeting.id}`}>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
-                      >
-                        Buka Detail
-                      </Button>
-                    </Link>
-                  </div>
-                </div>
-              </Card>
-            ))}
-          </div>
-        )}
-      </section>
+      </div>
     </div>
   );
 }

@@ -1,56 +1,22 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import {
-  ArrowLeft,
-  Copy,
-  Download,
-  Printer,
-  CheckSquare,
-  Sparkles,
-  ChevronDown,
-  ChevronUp,
-  Plus,
-  Edit2,
-  Trash2,
-  AlertCircle,
-  Share2,
-  CheckCircle2,
-} from 'lucide-react';
-import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
-import { Button } from '../components/ui/Button';
-import { SentimentBadge, UrgencyBadge } from '../components/ui/Badge';
-import { Skeleton } from '../components/ui/Skeleton';
+import { useEffect, useState, useCallback } from 'react';
+import { useParams, Link } from 'react-router-dom';
 import { Toast } from '../components/ui/Toast';
 import demoMeetingsData from '../data/demo-meetings.json';
 import { supabase } from '../lib/supabase';
-import type { Meeting, Decision, ActionItem } from '../types/database';
+import type { Meeting, Decision } from '../types/database';
 
 export function MeetingDetailView() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
 
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [decisions, setDecisions] = useState<Decision[]>([]);
-  const [actionItems, setActionItems] = useState<ActionItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [transcriptExpanded, setTranscriptExpanded] = useState<boolean>(false);
+  const [shareDropdownOpen, setShareDropdownOpen] = useState<boolean>(false);
 
   // Toast State
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastType, setToastType] = useState<'success' | 'error' | 'info'>('success');
-
-  // Inline Add Task Form State (FR-4.4.3c)
-  const [showAddForm, setShowAddForm] = useState<boolean>(false);
-  const [newTaskText, setNewTaskText] = useState<string>('');
-  const [newAssignee, setNewAssignee] = useState<string>('Unassigned');
-  const [isAddingTask, setIsAddingTask] = useState<boolean>(false);
-
-  // Inline Edit Task State (FR-4.4.3d)
-  const [editingItemId, setEditingItemId] = useState<string | null>(null);
-  const [editTaskText, setEditTaskText] = useState<string>('');
-  const [editAssignee, setEditAssignee] = useState<string>('');
-
-  const editInputRef = useRef<HTMLInputElement>(null);
 
   function showToast(message: string, type: 'success' | 'error' | 'info' = 'success') {
     setToastMessage(message);
@@ -58,340 +24,130 @@ export function MeetingDetailView() {
   }
 
   // 1. Initial Data Fetch
-  useEffect(() => {
-    async function loadMeetingDetails() {
-      if (!id) return;
-      try {
-        setIsLoading(true);
-
-        const { data: meetingData, error: mError } = await supabase
-          .from('meetings')
-          .select('*')
-          .eq('id', id)
-          .single();
-
-        if (mError) {
-          // Check static demo fallback (AC-063)
-          const demoFound = (demoMeetingsData as any[]).find((d) => d.id === id);
-          if (demoFound) {
-            setMeeting(demoFound);
-            setDecisions(
-              (demoFound.decisions || []).map((content: string, idx: number) => ({
-                id: `demo-dec-${idx}`,
-                meeting_id: id,
-                content,
-                created_at: demoFound.started_at,
-              }))
-            );
-            setActionItems(demoFound.action_items || []);
-            return;
-          }
-          throw mError;
-        }
-
-        setMeeting(meetingData);
-
-        const { data: decisionsData } = await supabase
-          .from('decisions')
-          .select('*')
-          .eq('meeting_id', id)
-          .order('created_at', { ascending: true });
-        setDecisions(decisionsData || []);
-
-        const { data: actionsData } = await supabase
-          .from('action_items')
-          .select('*')
-          .eq('meeting_id', id)
-          .order('created_at', { ascending: true });
-        setActionItems(actionsData || []);
-      } catch (err) {
-        console.error('Error loading meeting details:', err);
-        showToast('Gagal memuat detail rapat.', 'error');
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    loadMeetingDetails();
-  }, [id]);
-
-  // 2. Realtime Subscriptions (FR-4.4.1 & FR-4.4.3e)
-  useEffect(() => {
+  const fetchMeetingDetail = useCallback(async () => {
     if (!id) return;
 
-    // Listen to meeting updates (summary, status, etc.)
-    const meetingChannel = supabase
+    try {
+      setIsLoading(true);
+
+      const { data: mData, error: mError } = await supabase
+        .from('meetings')
+        .select('*')
+        .eq('id', id)
+        .single();
+
+      if (mError) throw mError;
+      setMeeting(mData);
+
+      const { data: dData, error: dError } = await supabase
+        .from('decisions')
+        .select('*')
+        .eq('meeting_id', id)
+        .order('created_at', { ascending: true });
+
+      if (dError) throw dError;
+      setDecisions(dData || []);
+    } catch (err: any) {
+      console.warn('Supabase fetch failed, looking up from offline demo dataset:', err.message);
+
+      const mockMeeting = (demoMeetingsData as any[]).find((m: any) => m.id === id) || (demoMeetingsData as any[])[0];
+      if (mockMeeting) {
+        setMeeting({
+          id: mockMeeting.id,
+          title: mockMeeting.title,
+          started_at: mockMeeting.started_at,
+          ended_at: mockMeeting.ended_at,
+          duration_seconds: mockMeeting.duration_seconds,
+          status: mockMeeting.status,
+          summary: mockMeeting.summary,
+          sentiment: mockMeeting.sentiment,
+          urgency: mockMeeting.urgency,
+          transcript: mockMeeting.transcript,
+          created_at: mockMeeting.started_at,
+        });
+
+        const mockDecisions: Decision[] = (mockMeeting.decisions || []).map((content: string, idx: number) => ({
+          id: `dec-${mockMeeting.id}-${idx}`,
+          meeting_id: mockMeeting.id,
+          content,
+          created_at: mockMeeting.started_at,
+        }));
+        setDecisions(mockDecisions);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    fetchMeetingDetail();
+
+    if (!id) return;
+
+    const channel = supabase
       .channel(`meeting_detail_${id}`)
       .on(
         'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'meetings',
-          filter: `id=eq.${id}`,
-        },
-        (payload) => {
-          const updated = payload.new as Meeting;
-          if (updated) {
-            setMeeting(updated);
-          }
-        }
+        { event: '*', schema: 'public', table: 'decisions', filter: `meeting_id=eq.${id}` },
+        () => fetchMeetingDetail()
       )
-      .subscribe();
-
-    // Listen to action items updates
-    const actionsChannel = supabase
-      .channel(`actions_${id}`)
       .on(
         'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'action_items',
-          filter: `meeting_id=eq.${id}`,
-        },
-        (payload) => {
-          if (payload.eventType === 'INSERT') {
-            const newItem = payload.new as ActionItem;
-            setActionItems((prev) => {
-              if (prev.some((item) => item.id === newItem.id)) return prev;
-              return [...prev, newItem];
-            });
-          } else if (payload.eventType === 'UPDATE') {
-            const updatedItem = payload.new as ActionItem;
-            setActionItems((prev) =>
-              prev.map((item) => (item.id === updatedItem.id ? updatedItem : item))
-            );
-          } else if (payload.eventType === 'DELETE') {
-            const oldId = payload.old.id;
-            setActionItems((prev) => prev.filter((item) => item.id !== oldId));
-          }
-        }
+        { event: 'UPDATE', schema: 'public', table: 'meetings', filter: `id=eq.${id}` },
+        () => fetchMeetingDetail()
       )
       .subscribe();
 
     return () => {
-      supabase.removeChannel(meetingChannel);
-      supabase.removeChannel(actionsChannel);
+      supabase.removeChannel(channel);
     };
-  }, [id]);
+  }, [id, fetchMeetingDetail]);
 
-  // Focus input when inline editing starts
-  useEffect(() => {
-    if (editingItemId && editInputRef.current) {
-      editInputRef.current.focus();
-    }
-  }, [editingItemId]);
-
-  // Toggle Action Item with Optimistic Update (FR-4.4.3b)
-  async function toggleActionItem(itemId: string, currentState: boolean) {
-    const nextState = !currentState;
-    setActionItems((prev) =>
-      prev.map((item) => (item.id === itemId ? { ...item, is_completed: nextState } : item))
-    );
-
-    try {
-      const { error } = await supabase
-        .from('action_items')
-        .update({ is_completed: nextState })
-        .eq('id', itemId);
-
-      if (error) throw error;
-    } catch (err) {
-      console.error('Failed to toggle action item:', err);
-      // Rollback on failure
-      setActionItems((prev) =>
-        prev.map((item) => (item.id === itemId ? { ...item, is_completed: currentState } : item))
-      );
-      showToast('Gagal menyimpan status tugas. Perubahan dibatalkan.', 'error');
-    }
-  }
-
-  // Add New Task (FR-4.4.3c)
-  async function handleAddTask(e: React.FormEvent) {
-    e.preventDefault();
-    if (!id || newTaskText.trim().length < 3) {
-      showToast('Deskripsi tugas minimal 3 karakter.', 'error');
-      return;
-    }
-
-    try {
-      setIsAddingTask(true);
-      const { data, error } = await supabase
-        .from('action_items')
-        .insert({
-          meeting_id: id,
-          task: newTaskText.trim(),
-          assignee: newAssignee.trim() || 'Unassigned',
-          is_completed: false,
-        })
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      if (data) {
-        setActionItems((prev) => [...prev, data]);
-      }
-
-      setNewTaskText('');
-      setNewAssignee('Unassigned');
-      setShowAddForm(false);
-      showToast('Tugas baru berhasil ditambahkan.');
-    } catch (err) {
-      console.error('Failed to add task:', err);
-      showToast('Gagal menambahkan tugas baru.', 'error');
-    } finally {
-      setIsAddingTask(false);
-    }
-  }
-
-  // Start Inline Editing (FR-4.4.3d)
-  function startInlineEdit(item: ActionItem) {
-    setEditingItemId(item.id);
-    setEditTaskText(item.task);
-    setEditAssignee(item.assignee);
-  }
-
-  // Save Inline Edit (FR-4.4.3d)
-  async function saveInlineEdit(itemId: string) {
-    if (editTaskText.trim().length < 3) {
-      showToast('Deskripsi tugas minimal 3 karakter.', 'error');
-      setEditingItemId(null);
-      return;
-    }
-
-    const previousItem = actionItems.find((i) => i.id === itemId);
-    const updatedTask = editTaskText.trim();
-    const updatedAssignee = editAssignee.trim() || 'Unassigned';
-
-    // Optimistic update
-    setActionItems((prev) =>
-      prev.map((item) =>
-        item.id === itemId
-          ? { ...item, task: updatedTask, assignee: updatedAssignee }
-          : item
-      )
-    );
-    setEditingItemId(null);
-
-    try {
-      const { error } = await supabase
-        .from('action_items')
-        .update({
-          task: updatedTask,
-          assignee: updatedAssignee,
-        })
-        .eq('id', itemId);
-
-      if (error) throw error;
-      showToast('Perubahan tugas berhasil disimpan.');
-    } catch (err) {
-      console.error('Failed to update task:', err);
-      if (previousItem) {
-        setActionItems((prev) =>
-          prev.map((item) => (item.id === itemId ? previousItem : item))
-        );
-      }
-      showToast('Gagal memperbarui tugas.', 'error');
-    }
-  }
-
-  // Delete Action Item
-  async function handleDeleteTask(itemId: string) {
-    const previous = [...actionItems];
-    setActionItems((prev) => prev.filter((i) => i.id !== itemId));
-
-    try {
-      const { error } = await supabase
-        .from('action_items')
-        .delete()
-        .eq('id', itemId);
-
-      if (error) throw error;
-      showToast('Tugas berhasil dihapus.');
-    } catch (err) {
-      console.error('Failed to delete task:', err);
-      setActionItems(previous);
-      showToast('Gagal menghapus tugas.', 'error');
-    }
-  }
-
-  // Copy to Clipboard (FR-4.5.1)
-  function handleCopySummary() {
+  // Export functions
+  function handleCopyClipboard() {
     if (!meeting) return;
 
-    const dateStr = new Date(meeting.started_at).toLocaleDateString('id-ID', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
-    const durationMins = Math.round(meeting.duration_seconds / 60);
+    let text = `# ${meeting.title}\n`;
+    text += `Waktu: ${new Date(meeting.started_at).toLocaleString('id-ID')}\n`;
+    text += `Durasi: ${Math.round(meeting.duration_seconds / 60)} menit\n\n`;
 
-    const formattedText = `📋 MOCHI: Ringkasan Rapat
-================================
-${meeting.title}
-${dateStr} · ${durationMins} menit
+    text += `## Ringkasan Rapat:\n${meeting.summary || '-'}\n\n`;
 
-📝 Ringkasan
-${meeting.summary || 'Sedang diproses AI.'}
-
-✅ Keputusan
-${decisions.length > 0 ? decisions.map((d, i) => `${i + 1}. ${d.content}`).join('\n') : '- Tidak ada keputusan khusus.'}
-
-📌 Action Items
-${actionItems.length > 0 ? actionItems.map((a) => `- [${a.is_completed ? 'x' : ' '}] ${a.task} (@${a.assignee})`).join('\n') : '- Tidak ada action item.'}`;
-
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(formattedText).then(() => {
-        showToast('Tersalin ke clipboard!');
-      }).catch(() => {
-        fallbackCopyText(formattedText);
-      });
+    text += `## Keputusan Penting:\n`;
+    if (decisions.length === 0) {
+      text += `- Belum ada keputusan tercatat.\n`;
     } else {
-      fallbackCopyText(formattedText);
+      decisions.forEach((d) => {
+        text += `- ${d.content}\n`;
+      });
     }
+
+    navigator.clipboard
+      .writeText(text)
+      .then(() => showToast('Teks notulensi disalin ke clipboard!'))
+      .catch(() => showToast('Gagal menyalin teks ke clipboard', 'error'));
   }
 
-  function fallbackCopyText(text: string) {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
-    textarea.focus();
-    textarea.select();
-    try {
-      document.execCommand('copy');
-      showToast('Tersalin ke clipboard!');
-    } catch (e) {
-      showToast('Gagal menyalin otomatis.', 'error');
-    }
-    document.body.removeChild(textarea);
-  }
-
-  // Export to Markdown (FR-4.5.2)
-  function handleExportMarkdown() {
+  function handleDownloadMarkdown() {
     if (!meeting) return;
-    const dateFormatted = new Date(meeting.started_at).toISOString().split('T')[0];
-    const slug = meeting.title.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-');
-    const filename = `mochi-${slug}-${dateFormatted}.md`;
 
-    const mdContent = `# ${meeting.title}
+    const md = `---
+title: "${meeting.title}"
+date: "${meeting.started_at}"
+duration_minutes: ${Math.round(meeting.duration_seconds / 60)}
+sentiment: "${meeting.sentiment || 'Neutral'}"
+urgency: "${meeting.urgency || 'Normal'}"
+---
 
-- **Tanggal:** ${new Date(meeting.started_at).toLocaleString('id-ID')}
-- **Durasi:** ${Math.round(meeting.duration_seconds / 60)} menit
-- **Status:** ${meeting.status}
-- **Sentimen:** ${meeting.sentiment || 'Normal'}
+# ${meeting.title}
+**Waktu Pelaksanaan:** ${new Date(meeting.started_at).toLocaleString('id-ID')}
+**Durasi:** ${Math.round(meeting.duration_seconds / 60)} Menit
 
-## Ringkasan Eksekutif
-${meeting.summary || 'Sedang diproses AI'}
+## Ringkasan Rapat
+${meeting.summary || 'Tidak ada ringkasan.'}
 
-## Keputusan Kunci
-${decisions.map((d) => `- ${d.content}`).join('\n') || '- Tidak ada keputusan khusus.'}
-
-## Action Items
-${actionItems.map((a) => `- [${a.is_completed ? 'x' : ' '}] ${a.task} (**@${a.assignee}**)`).join('\n') || '- Tidak ada tugas.'}
+## Keputusan Penting
+${decisions.map((d) => `* [x] ${d.content}`).join('\n') || '* Tidak ada keputusan tercatat.'}
 
 ## Transkrip Lengkap
 \`\`\`
@@ -399,398 +155,305 @@ ${meeting.transcript || 'Transkrip tidak tersedia.'}
 \`\`\`
 `;
 
-    const blob = new Blob([mdContent], { type: 'text/markdown;charset=utf-8' });
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Mochi-Notulen-${meeting.id.slice(0, 8)}.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    showToast('File Markdown berhasil diunduh');
+    showToast('File Markdown berhasil diunduh!');
   }
 
-  // Export PDF via Browser Print (FR-4.5.3)
-  function handleExportPdf() {
-    // Force expand transcript for printable view
-    setTranscriptExpanded(true);
-    setTimeout(() => {
-      window.print();
-    }, 150);
+  function handlePrintPdf() {
+    window.print();
+  }
+
+  function handleShareWhatsApp() {
+    if (!meeting) return;
+    const text = encodeURIComponent(
+      `*Notulensi Rapat Mochi: ${meeting.title}*\n\nRingkasan:\n${meeting.summary || ''}\n\nSelengkapnya dapat dilihat pada Web Dashboard Mochi.`
+    );
+    window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
+    setShareDropdownOpen(false);
+  }
+
+  function handleShareTelegram() {
+    if (!meeting) return;
+    const text = encodeURIComponent(
+      `Notulensi Rapat Mochi: ${meeting.title}\n\nRingkasan:\n${meeting.summary || ''}`
+    );
+    window.open(`https://t.me/share/url?url=${window.location.href}&text=${text}`, '_blank');
+    setShareDropdownOpen(false);
   }
 
   if (isLoading) {
     return (
-      <div className="space-y-6 max-w-4xl mx-auto animate-in fade-in">
-        <Skeleton className="h-10 w-48" />
-        <Skeleton className="h-44 w-full rounded-lg" />
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <Skeleton className="h-48 w-full rounded-lg" />
-          <Skeleton className="h-48 w-full rounded-lg" />
-        </div>
+      <div className="max-w-7xl mx-auto px-gutter-lg py-space-xl text-center font-body-md text-on-surface-variant">
+        Memuat detail rapat...
       </div>
     );
   }
 
   if (!meeting) {
     return (
-      <Card className="p-8 text-center max-w-lg mx-auto space-y-4">
-        <AlertCircle className="w-8 h-8 text-red-500 mx-auto" aria-hidden="true" />
-        <h2 className="text-lg font-semibold text-primary">Data Rapat Tidak Ditemukan</h2>
-        <p className="text-xs text-secondary">
-          Identitas sesi rapat yang diminta tidak tersedia di database.
-        </p>
-        <Button variant="secondary" onClick={() => navigate('/')}>
-          Kembali ke Beranda
-        </Button>
-      </Card>
+      <div className="max-w-7xl mx-auto px-gutter-lg py-space-xl text-center">
+        <p className="font-headline-sm text-on-surface">Data pertemuan tidak ditemukan.</p>
+        <Link to="/" className="inline-block mt-4 text-primary font-body-semibold">
+          ← Kembali ke Dashboard
+        </Link>
+      </div>
     );
   }
 
+  const durationMin = Math.max(1, Math.round(meeting.duration_seconds / 60));
+
   return (
-    <div className="space-y-6 max-w-4xl mx-auto animate-in fade-in duration-200">
-      {/* Toast Feedback */}
-      <Toast
-        message={toastMessage}
-        type={toastType}
-        onClose={() => setToastMessage(null)}
-      />
+    <div className="flex flex-col w-full pb-16">
+      <Toast message={toastMessage} type={toastType} onClose={() => setToastMessage(null)} />
 
-      {/* Top Header Navigation & Export Toolbar (FR-4.5) */}
-      <div className="print:hidden flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => navigate('/')}
-          leftIcon={<ArrowLeft className="w-4 h-4" />}
-        >
-          Kembali ke Dashboard
-        </Button>
+      <div className="w-full max-w-7xl mx-auto px-margin md:px-gutter-lg py-space-xl flex flex-col gap-space-xl">
+        {/* Top Navigation & Action Header (US-5) */}
+        <header className="flex flex-col gap-space-md">
+          {/* Back Link */}
+          <div>
+            <Link
+              to="/"
+              className="inline-flex items-center gap-space-xs text-secondary hover:text-primary transition-colors font-body-semibold text-body-semibold group"
+            >
+              <span className="material-symbols-outlined text-[18px] transition-transform group-hover:-translate-x-1">
+                arrow_back
+              </span>
+              <span>Kembali ke Daftar Rapat</span>
+            </Link>
+          </div>
 
-        <div className="flex items-center gap-2 flex-wrap" role="toolbar" aria-label="Aksi Ekspor Notulen">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleCopySummary}
-            leftIcon={<Copy className="w-4 h-4" />}
-          >
-            Salin Notulen
-          </Button>
-
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleExportMarkdown}
-            leftIcon={<Download className="w-4 h-4" />}
-          >
-            Unduh Markdown
-          </Button>
-
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleExportPdf}
-            leftIcon={<Printer className="w-4 h-4" />}
-          >
-            Cetak PDF
-          </Button>
-        </div>
-      </div>
-
-      {/* Main Metadata & Executive Summary Card (FR-4.4.1) */}
-      <Card className="p-6 md:p-8 space-y-4">
-        <div className="flex items-center gap-2 flex-wrap">
-          <SentimentBadge sentiment={meeting.sentiment} />
-          <UrgencyBadge urgency={meeting.urgency} />
-          <span className="text-xs text-secondary">
-            {new Date(meeting.started_at).toLocaleDateString('id-ID', {
-              day: 'numeric',
-              month: 'long',
-              year: 'numeric',
-            })}
-          </span>
-          <span className="text-xs text-tertiary">
-            Durasi: {Math.round(meeting.duration_seconds / 60)} menit
-          </span>
-          <span className="text-xs px-2 py-0.5 rounded bg-gray-100 text-gray-700 capitalize font-medium">
-            {meeting.status}
-          </span>
-        </div>
-
-        <h1 className="text-2xl md:text-3xl font-bold text-primary tracking-tight">
-          {meeting.title}
-        </h1>
-
-        <div className="pt-2 border-t border-border/60">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-accent mb-2 flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Executive Summary</span>
-          </h2>
-
-          {meeting.summary ? (
-            <p className="text-sm text-primary/90 leading-relaxed">
-              {meeting.summary}
-            </p>
-          ) : (
-            <div className="space-y-2 py-2">
-              <div className="flex items-center gap-2 text-xs text-accent animate-pulse font-medium">
-                <Sparkles className="w-4 h-4" />
-                <span>AI sedang memproses ringkasan...</span>
+          {/* Title & Actions Row */}
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-space-lg">
+            <div className="flex flex-col gap-space-xs">
+              <div className="flex flex-wrap items-center gap-space-sm mb-1">
+                {/* Sentiment Badge */}
+                <span className="inline-flex items-center gap-1.5 px-space-sm py-0.5 rounded-full bg-surface-container-high text-secondary font-label-sm text-label-sm">
+                  <span className="w-2 h-2 rounded-full bg-secondary"></span>
+                  {meeting.sentiment || 'Produktif'}
+                </span>
               </div>
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-3/4" />
+
+              <h1 className="font-display-hero text-display-hero text-on-surface tracking-tight">
+                {meeting.title}
+              </h1>
+
+              <div className="flex flex-wrap items-center gap-x-space-md gap-y-1 text-on-surface-variant font-body-md text-body-md">
+                <span className="flex items-center gap-1">
+                  <span className="material-symbols-outlined text-outline text-[16px]">calendar_today</span>
+                  {new Date(meeting.started_at).toLocaleDateString('id-ID', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })}
+                </span>
+                <span>•</span>
+                <span className="flex items-center gap-1">
+                  <span className="material-symbols-outlined text-outline text-[16px]">schedule</span>
+                  {new Date(meeting.started_at).toLocaleTimeString('id-ID', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}{' '}
+                  WIB
+                </span>
+                <span>•</span>
+                <span className="flex items-center gap-1 text-primary font-medium">
+                  <span className="material-symbols-outlined text-[16px]">timer</span>
+                  Durasi {durationMin} Menit
+                </span>
+              </div>
+            </div>
+
+            {/* 1-Click Export Toolbar */}
+            <div className="flex flex-wrap items-center gap-space-xs bg-surface-container-low p-1.5 rounded-xl shadow-sm border border-surface-container-highest/40">
+              <button
+                type="button"
+                onClick={handleCopyClipboard}
+                className="flex items-center gap-space-xs px-space-sm py-1.5 rounded-lg bg-surface-container-high hover:bg-surface-bright text-on-surface transition-all font-body-semibold text-body-semibold"
+                title="Salin seluruh ringkasan & keputusan"
+              >
+                <span className="material-symbols-outlined text-primary text-[18px]">content_copy</span>
+                <span className="hidden sm:inline">Salin Catatan</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadMarkdown}
+                className="flex items-center gap-space-xs px-space-sm py-1.5 rounded-lg hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-all font-body-semibold text-body-semibold"
+                title="Unduh file catatan"
+              >
+                <span className="material-symbols-outlined text-secondary text-[18px]">download</span>
+                <span className="hidden sm:inline">Unduh (.md)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePrintPdf}
+                className="flex items-center gap-space-xs px-space-sm py-1.5 rounded-lg hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-all font-body-semibold text-body-semibold"
+                title="Cetak laporan PDF"
+              >
+                <span className="material-symbols-outlined text-outline text-[18px]">print</span>
+                <span className="hidden sm:inline">Cetak PDF</span>
+              </button>
+
+              <div className="h-4 w-[1px] bg-surface-container-highest mx-0.5"></div>
+
+              {/* Share Dropdown Wrapper */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShareDropdownOpen(!shareDropdownOpen)}
+                  className="flex items-center gap-space-xs px-space-sm py-1.5 rounded-lg bg-primary text-on-primary font-body-semibold text-body-semibold hover:opacity-95 shadow-sm transition-all"
+                >
+                  <span className="material-symbols-outlined text-[18px]">share</span>
+                  <span>Bagikan</span>
+                  <span className="material-symbols-outlined text-[16px]">expand_more</span>
+                </button>
+
+                {shareDropdownOpen && (
+                  <div className="absolute right-0 mt-2 w-48 rounded-xl bg-surface-container-high shadow-2xl p-1 z-30 flex flex-col gap-0.5">
+                    <button
+                      type="button"
+                      onClick={handleShareWhatsApp}
+                      className="w-full text-left px-space-sm py-2 rounded-lg hover:bg-surface-bright flex items-center gap-2 text-on-surface font-body-md text-body-md transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-secondary text-[18px]">chat</span>
+                      WhatsApp
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleShareTelegram}
+                      className="w-full text-left px-space-sm py-2 rounded-lg hover:bg-surface-bright flex items-center gap-2 text-on-surface font-body-md text-body-md transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-primary text-[18px]">send</span>
+                      Telegram
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* Main Grid: Ringkasan Rapat (Left) + Keputusan Penting (Right) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-lg items-start">
+          {/* Left Column: Executive Summary (7 Cols) */}
+          <div className="lg:col-span-7 flex flex-col gap-space-lg">
+            <article className="p-space-lg rounded-2xl bg-surface-container-low shadow-sm border border-surface-container-highest/40 flex flex-col gap-space-md relative overflow-hidden">
+              <div className="flex items-center gap-space-sm">
+                <div className="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
+                  <span className="material-symbols-outlined text-[20px]">description</span>
+                </div>
+                <h2 className="font-headline-sm text-headline-sm text-on-surface font-semibold">
+                  Ringkasan Rapat
+                </h2>
+              </div>
+
+              <div className="flex flex-col gap-space-sm text-on-surface-variant font-body-md text-body-md leading-relaxed whitespace-pre-line">
+                {meeting.summary || 'Belum ada ringkasan untuk rapat ini.'}
+              </div>
+            </article>
+          </div>
+
+          {/* Right Column: Key Decisions Card (5 Cols) */}
+          <div className="lg:col-span-5 flex flex-col gap-space-lg">
+            <article className="p-space-lg rounded-2xl bg-surface-container-low shadow-sm border border-surface-container-highest/40 flex flex-col gap-space-md">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-space-sm">
+                  <div className="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center text-secondary">
+                    <span className="material-symbols-outlined text-[20px]">gavel</span>
+                  </div>
+                  <h2 className="font-headline-sm text-headline-sm text-on-surface font-semibold">
+                    Keputusan Penting
+                  </h2>
+                </div>
+                <span className="px-space-sm py-0.5 rounded-full bg-surface-container-high text-secondary text-xs font-semibold">
+                  {decisions.length} Keputusan
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-space-sm">
+                {decisions.length === 0 ? (
+                  <p className="text-sm text-on-surface-variant italic">Belum ada keputusan yang tercatat.</p>
+                ) : (
+                  decisions.map((d) => (
+                    <div
+                      key={d.id}
+                      className="p-space-md rounded-xl bg-surface-container flex items-start gap-space-sm hover:bg-surface-container-high transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-secondary text-[20px] flex-shrink-0 mt-0.5">
+                        check_circle
+                      </span>
+                      <p className="font-body-semibold text-body-semibold text-on-surface">
+                        {d.content}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+            </article>
+          </div>
+        </div>
+
+        {/* Full Transcript Accordion */}
+        <section className="rounded-2xl bg-surface-container-low shadow-sm overflow-hidden">
+          {/* Accordion Header Button */}
+          <button
+            type="button"
+            onClick={() => setTranscriptExpanded(!transcriptExpanded)}
+            className="w-full px-space-lg py-space-md flex items-center justify-between bg-surface-container-low hover:bg-surface-container transition-colors text-left"
+          >
+            <div className="flex items-center gap-space-sm">
+              <div className="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
+                <span className="material-symbols-outlined text-[20px]">transcribe</span>
+              </div>
+              <div className="flex flex-col">
+                <h2 className="font-headline-sm text-headline-sm text-on-surface font-semibold">
+                  Transkrip Percakapan Lengkap
+                </h2>
+                <span className="font-body-md text-xs text-on-surface-variant">
+                  Catatan percakapan rapat secara lengkap dan berurutan
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-space-sm">
+              <span className="font-caption-mono text-caption-mono text-on-surface-variant hidden sm:inline">
+                {transcriptExpanded ? 'Klik untuk Menutup' : 'Klik untuk Membuka'}
+              </span>
+              <span className="material-symbols-outlined text-outline transition-transform duration-200">
+                {transcriptExpanded ? 'expand_less' : 'expand_more'}
+              </span>
+            </div>
+          </button>
+
+          {/* Accordion Content */}
+          {transcriptExpanded && (
+            <div className="px-space-lg py-space-md border-t border-surface-container-highest/40 bg-surface-container">
+              {meeting.transcript ? (
+                <div className="space-y-3 font-body-md text-sm text-on-surface leading-relaxed">
+                  {meeting.transcript.split('\n').filter(Boolean).map((line, idx) => (
+                    <div key={idx} className="p-3 rounded-lg bg-surface-container-low">
+                      <p>{line}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-on-surface-variant text-sm italic py-4 text-center">
+                  Transkrip audio tidak tersedia untuk pertemuan ini.
+                </p>
+              )}
             </div>
           )}
-        </div>
-      </Card>
-
-      {/* Two-Column Grid: Decisions & Action Items */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Key Decisions Card (FR-4.4.2) */}
-        <Card className="flex flex-col">
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <Share2 className="w-4 h-4 text-accent" aria-hidden="true" />
-              <span>Keputusan Kunci</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 flex-1">
-            {decisions.length === 0 ? (
-              <p className="text-xs text-secondary italic">
-                Tidak ada keputusan yang terdeteksi.
-              </p>
-            ) : (
-              decisions.map((decision, index) => (
-                <div key={decision.id} className="flex gap-3 text-xs leading-relaxed">
-                  <span className="w-5 h-5 rounded-full bg-accent-light text-accent flex items-center justify-center shrink-0 font-bold text-[11px]">
-                    {index + 1}
-                  </span>
-                  <div className="flex items-start gap-1.5 text-primary/90">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" aria-hidden="true" />
-                    <span>{decision.content}</span>
-                  </div>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Action Items Card with Interactive CRUD (FR-4.4.3) */}
-        <Card className="flex flex-col">
-          <CardHeader className="flex flex-row items-center justify-between pb-3">
-            <CardTitle className="text-base flex items-center gap-2">
-              <CheckSquare className="w-4 h-4 text-emerald-600" aria-hidden="true" />
-              <span>Tugas &amp; Tindak Lanjut</span>
-            </CardTitle>
-
-            {!showAddForm && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowAddForm(true)}
-                leftIcon={<Plus className="w-3.5 h-3.5 text-accent" />}
-                className="text-xs text-accent hover:text-accent-hover min-h-[36px]"
-              >
-                Tambah Tugas
-              </Button>
-            )}
-          </CardHeader>
-
-          <CardContent className="space-y-3 flex-1">
-            {/* Inline Add Task Form (FR-4.4.3c) */}
-            {showAddForm && (
-              <form
-                onSubmit={handleAddTask}
-                className="p-3 rounded-lg border border-accent/30 bg-accent-light/30 space-y-3 animate-in fade-in"
-              >
-                <div className="space-y-2">
-                  <input
-                    type="text"
-                    value={newTaskText}
-                    onChange={(e) => setNewTaskText(e.target.value)}
-                    placeholder="Tuliskan tugas (minimal 3 karakter)..."
-                    required
-                    autoFocus
-                    className="w-full px-3 py-1.5 bg-card rounded-md border border-border text-xs text-primary placeholder:text-tertiary focus:outline-none focus:ring-2 focus:ring-accent min-h-[38px]"
-                  />
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-secondary">PIC:</span>
-                    <input
-                      type="text"
-                      value={newAssignee}
-                      onChange={(e) => setNewAssignee(e.target.value)}
-                      placeholder="Nama penanggung jawab..."
-                      className="px-2.5 py-1 bg-card rounded-md border border-border text-xs text-primary placeholder:text-tertiary focus:outline-none focus:ring-2 focus:ring-accent flex-1 min-h-[34px]"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setShowAddForm(false);
-                      setNewTaskText('');
-                    }}
-                    disabled={isAddingTask}
-                    className="text-xs min-h-[34px]"
-                  >
-                    Batal
-                  </Button>
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="sm"
-                    isLoading={isAddingTask}
-                    className="text-xs min-h-[34px]"
-                  >
-                    Simpan Tugas
-                  </Button>
-                </div>
-              </form>
-            )}
-
-            {/* Action Items List with Toggle & Inline Edit (FR-4.4.3a, b, d) */}
-            {actionItems.length === 0 ? (
-              <p className="text-xs text-secondary italic">
-                Belum ada tugas tindak lanjut.
-              </p>
-            ) : (
-              actionItems.map((item) => (
-                <div
-                  key={item.id}
-                  className="group flex items-start gap-2.5 p-2 rounded-md hover:bg-card-hover border border-transparent hover:border-border/60 transition-all"
-                >
-                  {/* Checkbox (FR-4.4.3b) */}
-                  <input
-                    type="checkbox"
-                    checked={item.is_completed}
-                    onChange={() => toggleActionItem(item.id, item.is_completed)}
-                    aria-label={`Tandai tugas ${item.task} sebagai selesai`}
-                    className="mt-1 rounded border-border text-accent focus:ring-accent min-h-[18px] min-w-[18px] cursor-pointer"
-                  />
-
-                  {/* Inline Edit or Display Mode (FR-4.4.3d) */}
-                  {editingItemId === item.id ? (
-                    <div className="flex-1 space-y-2">
-                      <input
-                        ref={editInputRef}
-                        type="text"
-                        value={editTaskText}
-                        onChange={(e) => setEditTaskText(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') saveInlineEdit(item.id);
-                          if (e.key === 'Escape') setEditingItemId(null);
-                        }}
-                        className="w-full px-2.5 py-1 bg-card rounded border border-accent text-xs text-primary focus:outline-none focus:ring-1 focus:ring-accent"
-                      />
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={editAssignee}
-                          onChange={(e) => setEditAssignee(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') saveInlineEdit(item.id);
-                            if (e.key === 'Escape') setEditingItemId(null);
-                          }}
-                          className="px-2 py-0.5 bg-card rounded border border-border text-[11px] text-primary"
-                          placeholder="PIC"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => saveInlineEdit(item.id)}
-                          className="text-[11px] text-emerald-700 font-semibold hover:underline px-1"
-                        >
-                          Simpan (Enter)
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingItemId(null)}
-                          className="text-[11px] text-secondary hover:underline px-1"
-                        >
-                          Batal (Esc)
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex-1 space-y-1">
-                      <span
-                        onClick={() => startInlineEdit(item)}
-                        className={`text-xs block cursor-pointer transition-colors hover:text-accent ${
-                          item.is_completed
-                            ? 'line-through text-tertiary opacity-60'
-                            : 'text-primary'
-                        }`}
-                        title="Klik teks untuk mengedit tugas"
-                      >
-                        {item.task}
-                      </span>
-
-                      <div className="flex items-center gap-2">
-                        <span
-                          onClick={() => startInlineEdit(item)}
-                          className="inline-block px-2 py-0.5 rounded bg-gray-100 text-gray-700 text-[10px] font-medium cursor-pointer hover:bg-gray-200"
-                          title="Klik untuk mengubah penanggung jawab"
-                        >
-                          PIC: {item.assignee}
-                        </span>
-
-                        <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => startInlineEdit(item)}
-                            aria-label="Edit tugas"
-                            className="p-1 rounded text-secondary hover:text-primary hover:bg-black/5"
-                          >
-                            <Edit2 className="w-3 h-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteTask(item.id)}
-                            aria-label="Hapus tugas"
-                            className="p-1 rounded text-red-500 hover:text-red-700 hover:bg-red-50"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
+        </section>
       </div>
-
-      {/* Full Transcript Accordion (FR-4.4.4) */}
-      <Card>
-        <button
-          type="button"
-          onClick={() => setTranscriptExpanded(!transcriptExpanded)}
-          className="w-full p-5 flex items-center justify-between text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg min-h-[44px]"
-          aria-expanded={transcriptExpanded}
-        >
-          <div>
-            <h2 className="text-sm font-semibold text-primary">Transkrip Percakapan Lengkap</h2>
-            <p className="text-xs text-secondary mt-0.5">Teks percakapan hasil deteksi Groq Whisper</p>
-          </div>
-          {transcriptExpanded ? (
-            <ChevronUp className="w-4 h-4 text-secondary" aria-hidden="true" />
-          ) : (
-            <ChevronDown className="w-4 h-4 text-secondary" aria-hidden="true" />
-          )}
-        </button>
-
-        {transcriptExpanded && (
-          <div className="p-5 pt-0 border-t border-border/60 animate-in fade-in duration-150">
-            <pre className="font-mono text-xs text-secondary bg-card-hover p-4 rounded-md overflow-x-auto whitespace-pre-wrap leading-relaxed mt-3">
-              {meeting.transcript || 'Transkrip belum tersedia untuk sesi ini.'}
-            </pre>
-          </div>
-        )}
-      </Card>
     </div>
   );
 }

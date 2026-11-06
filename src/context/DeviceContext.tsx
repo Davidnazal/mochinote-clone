@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import type { DeviceStatus, DeviceState } from '../types/database';
@@ -21,27 +21,29 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
   const isDemoUrl = searchParams.get('demo') === 'true';
 
   const [isDemoMode, setIsDemoMode] = useState<boolean>(isDemoUrl);
-  const [deviceStatus, setDeviceStatus] = useState<DeviceStatus | null>({
+  const [deviceStatus, setDeviceStatus] = useState<DeviceStatus | null>(() => ({
     id: 'mochi-01',
     is_online: true,
     state: 'idle',
     wifi_rssi: -58,
     active_meeting_id: null,
     updated_at: new Date().toISOString(),
-  });
+  }));
   const [isHeartbeatFresh, setIsHeartbeatFresh] = useState<boolean>(true);
 
   // Synchronize Demo Mode with URL params
-  function setDemoMode(val: boolean) {
+  const setDemoMode = useCallback((val: boolean) => {
     setIsDemoMode(val);
-    const newParams = new URLSearchParams(searchParams);
-    if (val) {
-      newParams.set('demo', 'true');
-    } else {
-      newParams.delete('demo');
-    }
-    setSearchParams(newParams, { replace: true });
-  }
+    setSearchParams((prev) => {
+      const newParams = new URLSearchParams(prev);
+      if (val) {
+        newParams.set('demo', 'true');
+      } else {
+        newParams.delete('demo');
+      }
+      return newParams;
+    }, { replace: true });
+  }, [setSearchParams]);
 
   // Keyboard shortcut Ctrl+Shift+D per AC-061
   useEffect(() => {
@@ -53,7 +55,7 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isDemoMode]);
+  }, [isDemoMode, setDemoMode]);
 
   // 1. Fetch initial status from Supabase
   useEffect(() => {

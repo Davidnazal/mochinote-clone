@@ -4,27 +4,139 @@
 
 @layer base {
   :root {
-    --bg-base: #F5F3EF;
-    --bg-card: #FFFFFF;
-    --bg-card-hover: #FAF8F5;
-    --text-primary: #1A1A1A;
-    --text-secondary: #6B7280;
-    --text-tertiary: #9CA3AF;
-    --border: #E5E2DC;
-    --accent: #E8654A;
-    --accent-hover: #D4553B;
-    --accent-light: #FDEEE9;
-
-    --status-listening: #3B82F6;
-    --status-muted: #EF4444;
-    --status-processing: #F59E0B;
-    --status-idle: #10B981;
-    --status-disconnected: #6B7280;
+    --background: 248 249 253;
+    --surface: 248 249 253;
+    --surface-dim: 216 218 224;
+    --surface-bright: 248 249 253;
+    --surface-container-lowest: 255 255 255;
+    --surface-container-low: 242 244 249;
+    --surface-container: 236 238 244;
+    --surface-container-high: 230 232 238;
+    --surface-container-highest: 224 226 232;
+    --surface-variant: 224 226 236;
+    --on-surface: 25 28 32;
+    --on-surface-variant: 68 71 78;
+    --on-background: 25 28 32;
+    --outline: 116 119 127;
+    --outline-variant: 196 198 208;
+    --primary: 73 75 214;
+    --primary-container: 225 224 255;
+    --primary-fixed: 225 224 255;
+    --primary-fixed-dim: 192 193 255;
+    --on-primary: 255 255 255;
+    --on-primary-container: 13 0 150;
+    --on-primary-fixed: 7 0 108;
+    --on-primary-fixed-variant: 47 46 190;
+    --inverse-primary: 192 193 255;
+    --inverse-surface: 46 49 53;
+    --inverse-on-surface: 239 241 246;
+    --surface-tint: 73 75 214;
+    --secondary: 0 92 185;
+    --secondary-container: 216 226 255;
+    --secondary-fixed: 216 226 255;
+    --secondary-fixed-dim: 173 198 255;
+    --on-secondary: 255 255 255;
+    --on-secondary-container: 0 26 66;
+    --on-secondary-fixed: 0 26 66;
+    --on-secondary-fixed-variant: 0 67 149;
+    --tertiary: 130 85 0;
+    --tertiary-container: 255 221 184;
+    --tertiary-fixed: 255 221 184;
+    --tertiary-fixed-dim: 255 185 95;
+    --on-tertiary: 255 255 255;
+    --on-tertiary-container: 42 23 0;
+    --on-tertiary-fixed: 42 23 0;
+    --on-tertiary-fixed-variant: 101 62 0;
+    --error: 186 26 26;
+    --error-container: 255 218 214;
+    --on-error: 255 255 255;
+    --on-error-container: 65 0 2;
+    --base: 248 249 253;
+    --card: 255 255 255;
+    --border: 196 198 208;
   }
 
-  body {
-    background-color: var(--bg-base);
-    color: var(--text-primary);
+  .dark {
+    --background: 13 20 29;
+    --surface: 13 20 29;
+    --surface-dim: 13 20 29;
+    --surface-bright: 51 58 68;
+    --surface-container-lowest: 8 15 23;
+    --surface-container-low: 21 28 37;
+    --surface-container: 25 32 41;
+    --surface-container-high: 35 42 52;
+    --surface-container-highest: 46 53 63;
+    --surface-variant: 46 53 63;
+    --on-surface: 220 227 240;
+    --on-surface-variant: 199 196 215;
+    --on-background: 220 227 240;
+    --outline: 144 143 160;
+    --outline-variant: 70 69 84;
+    --primary: 192 193 255;
+    --primary-container: 128 131 255;
+    --primary-fixed: 225 224 255;
+    --primary-fixed-dim: 192 193 255;
+    --on-primary: 16 0 169;
+    --on-primary-container: 13 0 150;
+    --on-primary-fixed: 7 0 108;
+    --on-primary-fixed-variant: 47 46 190;
+    --inverse-primary: 73 75 214;
+    --inverse-surface: 220 227 240;
+    --inverse-on-surface: 42 49 59;
+    --surface-tint: 192 193 255;
+    --secondary: 173 198 255;
+    --secondary-container: 5 102 217;
+    --secondary-fixed: 216 226 255;
+    --secondary-fixed-dim: 173 198 255;
+    --on-secondary: 0 46 106;
+    --on-secondary-container: 230 236 255;
+    --on-secondary-fixed: 0 26 66;
+    --on-secondary-fixed-variant: 0 67 149;
+    --tertiary: 255 185 95;
+    --tertiary-container: 202 129 0;
+    --tertiary-fixed: 255 221 184;
+    --tertiary-fixed-dim: 255 185 95;
+    --on-tertiary: 71 42 0;
+    --on-tertiary-container: 62 36 0;
+    --on-tertiary-fixed: 42 23 0;
+    --on-tertiary-fixed-variant: 101 62 0;
+    --error: 255 180 171;
+    --error-container: 147 0 10;
+    --on-error: 105 0 5;
+    --on-error-container: 255 218 214;
+    --base: 13 20 29;
+    --card: 25 32 41;
+    --border: 46 53 63;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background-color: rgb(var(--surface));
+    color: rgb(var(--on-surface));
     font-family: 'Inter', sans-serif;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
+
+  /* Custom subtle scrollbar */
+  ::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Material Symbols Outlined standard styling fallback */
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined', sans-serif;
+  font-weight: normal;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
 }
