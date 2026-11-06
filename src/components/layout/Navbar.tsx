@@ -66,7 +66,7 @@ export function Navbar() {
   const status = getStatusBadge();
 
   return (
-    <header className="sticky top-0 w-full z-50 bg-surface/90 backdrop-blur-xl border-b border-surface-container-highest/50 shadow-sm dark:shadow-[0_1px_8px_rgba(0,0,0,0.4)] transition-colors duration-200">
+    <header className="sticky top-0 w-full z-50 glass-nav transition-colors duration-200">
       <div className="max-w-[1520px] mx-auto h-16 w-full px-margin md:px-margin-lg lg:px-gutter-lg flex items-center justify-between">
         {/* Brand & Desktop Navigation */}
         <div className="flex items-center gap-space-lg">
@@ -74,8 +74,8 @@ export function Navbar() {
             to="/"
             className="flex items-center gap-space-sm group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl p-1"
           >
-            <div className="w-9 h-9 rounded-xl bg-surface-container-high flex items-center justify-center group-hover:scale-105 transition-transform">
-              <span className="material-symbols-outlined text-primary text-[20px]">smart_toy</span>
+            <div className="w-9 h-9 rounded-xl glass-subtle flex items-center justify-center group-hover:scale-105 transition-transform shadow-sm">
+              <span className="material-symbols-outlined text-primary text-[20px]">graphic_eq</span>
             </div>
             <span className="font-title-md text-title-md text-on-surface font-bold tracking-tight">
               Mochi
@@ -92,8 +92,8 @@ export function Navbar() {
                 className={({ isActive }) =>
                   `px-3.5 py-1.5 md:px-space-md md:py-space-xs rounded-lg font-body-semibold text-body-semibold transition-all ${
                     isActive
-                      ? 'bg-surface-container-high text-on-surface font-semibold shadow-sm'
-                      : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
+                      ? 'glass-panel text-on-surface font-semibold shadow-sm'
+                      : 'text-on-surface-variant hover:text-on-surface hover:bg-white/40 dark:hover:bg-white/5'
                   }`
                 }
               >
@@ -106,7 +106,7 @@ export function Navbar() {
         {/* Status and Controls */}
         <div className="flex items-center gap-space-sm sm:gap-space-md">
           {/* Live Indicator Pill */}
-          <div className="flex items-center gap-space-xs px-space-md py-1 rounded-full bg-surface-container relative">
+          <div className="flex items-center gap-space-xs px-space-md py-1 rounded-full glass-subtle relative">
             <span className="relative flex h-2 w-2">
               <span
                 className={`animate-ping absolute inline-flex h-full w-full rounded-full ${status.pingColor} opacity-75`}
@@ -120,7 +120,7 @@ export function Navbar() {
 
           {/* Demo Mode Badge */}
           {isDemoMode && (
-            <div className="hidden sm:flex items-center gap-space-xs px-space-sm py-1 rounded-full bg-surface-container-low">
+            <div className="hidden sm:flex items-center gap-space-xs px-space-sm py-1 rounded-full glass-subtle">
               <span className="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
               <span className="font-caption-mono text-[11px] text-tertiary tracking-wider font-semibold">
                 MODE SIMULASI
@@ -132,7 +132,7 @@ export function Navbar() {
           <button
             type="button"
             onClick={toggleTheme}
-            className="w-9 h-9 min-h-[36px] min-w-[36px] rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 shadow-sm"
+            className="w-9 h-9 min-h-[36px] min-w-[36px] rounded-full glass-subtle flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:scale-105 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 shadow-sm"
             title={theme === 'dark' ? 'Beralih ke Light Mode' : 'Beralih ke Dark Mode'}
             aria-label={theme === 'dark' ? 'Beralih ke Light Mode' : 'Beralih ke Dark Mode'}
           >
@@ -142,14 +142,14 @@ export function Navbar() {
           </button>
 
           {/* User Icon */}
-          <div className="w-9 h-9 min-h-[36px] min-w-[36px] rounded-full bg-primary flex items-center justify-center shadow-sm">
+          <div className="w-9 h-9 min-h-[36px] min-w-[36px] rounded-full bg-primary/90 backdrop-blur-md border border-white/30 flex items-center justify-center shadow-sm">
             <span className="material-symbols-outlined text-on-primary text-[20px]">person</span>
           </div>
 
           {/* Mobile menu trigger */}
           <button
             type="button"
-            className="md:hidden p-2 min-h-[40px] min-w-[40px] rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="md:hidden p-2 min-h-[40px] min-w-[40px] rounded-lg text-on-surface-variant hover:text-on-surface glass-subtle flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label="Toggle Menu"
           >
@@ -162,7 +162,7 @@ export function Navbar() {
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-surface-container-highest bg-surface-container-low px-4 py-3 space-y-1">
+        <div className="md:hidden border-t border-white/40 dark:border-white/10 glass-panel px-4 py-3 space-y-1">
           {navLinks.map((link) => (
             <NavLink
               key={link.to}

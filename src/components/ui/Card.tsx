@@ -11,7 +11,7 @@ export function Card({
     <div
       className={twMerge(
         clsx(
-          'bg-surface-container rounded-xl shadow-sm transition-all',
+          'glass-card rounded-2xl transition-all',
           className
         )
       )}

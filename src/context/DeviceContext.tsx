@@ -57,7 +57,6 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isDemoMode, setDemoMode]);
 
-  // 1. Fetch initial status from Supabase
   useEffect(() => {
     async function fetchInitialStatus() {
       try {
@@ -69,7 +68,6 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
 
         if (data && !error) {
           setDeviceStatus(data);
-          // Check heartbeat on load
           const age = Date.now() - new Date(data.updated_at).getTime();
           setIsHeartbeatFresh(age <= 30000);
         }
@@ -81,7 +79,7 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     fetchInitialStatus();
   }, []);
 
-  // 2. Supabase Realtime Subscription (WebSocket CDC)
+  // Subscribe to realtime device_status changes via Supabase CDC
   useEffect(() => {
     const channel = supabase
       .channel('device_status_channel')
@@ -108,7 +106,7 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // 3. Heartbeat check interval (every 10 seconds per FR-4.1.2 & AC-002)
+  // Poll heartbeat freshness every 10s (disconnected after 30s without update)
   useEffect(() => {
     const interval = setInterval(() => {
       if (deviceStatus?.updated_at) {

@@ -57,7 +57,6 @@ export default {
         "on-error-container": "rgb(var(--on-error-container) / <alpha-value>)",
 
         // Compatibility aliases
-        base: "rgb(var(--base) / <alpha-value>)",
         card: "rgb(var(--card) / <alpha-value>)",
         border: "rgb(var(--border) / <alpha-value>)",
       },

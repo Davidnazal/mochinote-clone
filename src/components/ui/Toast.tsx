@@ -36,7 +36,7 @@ export function Toast({ message, type = 'success', onClose, duration = 3000 }: T
       aria-live="polite"
       className="fixed bottom-6 right-6 z-50 animate-in slide-in-from-bottom-3 duration-200"
     >
-      <div className="flex items-center gap-space-sm px-space-md py-space-sm rounded-xl bg-surface-container-high text-on-surface shadow-ambient-lg border border-surface-container-highest text-sm max-w-md">
+      <div className="flex items-center gap-space-sm px-space-md py-space-sm rounded-xl glass-panel text-on-surface text-sm max-w-md">
         <span className={`material-symbols-outlined text-[20px] ${iconColor}`}>{iconName}</span>
         <span className="flex-1 font-body-semibold text-body-semibold">{message}</span>
         <button

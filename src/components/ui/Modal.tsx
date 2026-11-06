@@ -61,12 +61,12 @@ export function Modal({
         ref={modalRef}
         className={twMerge(
           clsx(
-            'relative w-full max-w-lg bg-surface-container-high rounded-2xl border border-surface-container-highest p-6 shadow-ambient-lg z-10 animate-in zoom-in-95 duration-150',
+            'relative w-full max-w-lg glass-panel rounded-2xl p-6 z-10 animate-in zoom-in-95 duration-150',
             className
           )
         )}
       >
-        <div className="flex items-start justify-between pb-4 border-b border-surface-container-highest">
+        <div className="flex items-start justify-between pb-4 border-b border-white/40 dark:border-white/10">
           <div>
             <h2 id={titleId} className="font-headline-sm text-headline-sm font-bold text-on-surface">
               {title}

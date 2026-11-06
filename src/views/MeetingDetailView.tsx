@@ -23,7 +23,6 @@ export function MeetingDetailView() {
     setToastType(type);
   }
 
-  // 1. Initial Data Fetch
   const fetchMeetingDetail = useCallback(async () => {
     if (!id) return;
 
@@ -214,245 +213,242 @@ ${meeting.transcript || 'Transkrip tidak tersedia.'}
     <div className="flex flex-col w-full pb-16">
       <Toast message={toastMessage} type={toastType} onClose={() => setToastMessage(null)} />
 
-      <div className="w-full max-w-7xl mx-auto px-margin md:px-gutter-lg py-space-xl flex flex-col gap-space-xl">
-        {/* Top Navigation & Action Header (US-5) */}
-        <header className="flex flex-col gap-space-md">
-          {/* Back Link */}
-          <div>
-            <Link
-              to="/"
-              className="inline-flex items-center gap-space-xs text-secondary hover:text-primary transition-colors font-body-semibold text-body-semibold group"
-            >
-              <span className="material-symbols-outlined text-[18px] transition-transform group-hover:-translate-x-1">
-                arrow_back
-              </span>
-              <span>Kembali ke Daftar Rapat</span>
-            </Link>
-          </div>
-
-          {/* Title & Actions Row */}
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-space-lg">
-            <div className="flex flex-col gap-space-xs">
-              <div className="flex flex-wrap items-center gap-space-sm mb-1">
-                {/* Sentiment Badge */}
-                <span className="inline-flex items-center gap-1.5 px-space-sm py-0.5 rounded-full bg-surface-container-high text-secondary font-label-sm text-label-sm">
-                  <span className="w-2 h-2 rounded-full bg-secondary"></span>
-                  {meeting.sentiment || 'Produktif'}
+      <div className="w-full max-w-[1520px] mx-auto px-margin md:px-margin-lg lg:px-gutter-lg py-space-lg">
+        <div className="glass-shell rounded-[28px] p-4 sm:p-6 lg:p-8 flex flex-col gap-6">
+          {/* Top Navigation & Action Header */}
+          <header className="flex flex-col gap-space-md">
+            {/* Back Link */}
+            <div>
+              <Link
+                to="/"
+                className="inline-flex items-center gap-space-xs text-secondary hover:text-primary transition-colors font-body-semibold text-body-semibold group"
+              >
+                <span className="material-symbols-outlined text-[18px] transition-transform group-hover:-translate-x-1">
+                  arrow_back
                 </span>
-              </div>
-
-              <h1 className="font-display-hero text-display-hero text-on-surface tracking-tight">
-                {meeting.title}
-              </h1>
-
-              <div className="flex flex-wrap items-center gap-x-space-md gap-y-1 text-on-surface-variant font-body-md text-body-md">
-                <span className="flex items-center gap-1">
-                  <span className="material-symbols-outlined text-outline text-[16px]">calendar_today</span>
-                  {new Date(meeting.started_at).toLocaleDateString('id-ID', {
-                    day: 'numeric',
-                    month: 'short',
-                    year: 'numeric',
-                  })}
-                </span>
-                <span>•</span>
-                <span className="flex items-center gap-1">
-                  <span className="material-symbols-outlined text-outline text-[16px]">schedule</span>
-                  {new Date(meeting.started_at).toLocaleTimeString('id-ID', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}{' '}
-                  WIB
-                </span>
-                <span>•</span>
-                <span className="flex items-center gap-1 text-primary font-medium">
-                  <span className="material-symbols-outlined text-[16px]">timer</span>
-                  Durasi {durationMin} Menit
-                </span>
-              </div>
+                <span>Kembali ke Daftar Rapat</span>
+              </Link>
             </div>
 
-            {/* 1-Click Export Toolbar */}
-            <div className="flex flex-wrap items-center gap-space-xs bg-surface-container-low p-1.5 rounded-xl shadow-sm border border-surface-container-highest/40">
-              <button
-                type="button"
-                onClick={handleCopyClipboard}
-                className="flex items-center gap-space-xs px-space-sm py-1.5 rounded-lg bg-surface-container-high hover:bg-surface-bright text-on-surface transition-all font-body-semibold text-body-semibold"
-                title="Salin seluruh ringkasan & keputusan"
-              >
-                <span className="material-symbols-outlined text-primary text-[18px]">content_copy</span>
-                <span className="hidden sm:inline">Salin Catatan</span>
-              </button>
+            {/* Title & Actions Row */}
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-space-lg">
+              <div className="flex flex-col gap-space-xs">
+                <div className="flex flex-wrap items-center gap-space-sm mb-1">
+                  {/* Sentiment Outlined Pill Badge (like reference) */}
+                  <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full border border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    {meeting.sentiment || 'Produktif'}
+                  </span>
+                </div>
 
-              <button
-                type="button"
-                onClick={handleDownloadMarkdown}
-                className="flex items-center gap-space-xs px-space-sm py-1.5 rounded-lg hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-all font-body-semibold text-body-semibold"
-                title="Unduh file catatan"
-              >
-                <span className="material-symbols-outlined text-secondary text-[18px]">download</span>
-                <span className="hidden sm:inline">Unduh (.md)</span>
-              </button>
+                <h1 className="font-display-hero text-display-hero text-on-surface tracking-tight">
+                  {meeting.title}
+                </h1>
 
-              <button
-                type="button"
-                onClick={handlePrintPdf}
-                className="flex items-center gap-space-xs px-space-sm py-1.5 rounded-lg hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-all font-body-semibold text-body-semibold"
-                title="Cetak laporan PDF"
-              >
-                <span className="material-symbols-outlined text-outline text-[18px]">print</span>
-                <span className="hidden sm:inline">Cetak PDF</span>
-              </button>
+                <div className="flex flex-wrap items-center gap-x-space-md gap-y-1 text-on-surface-variant font-body-md text-body-md">
+                  <span className="flex items-center gap-1">
+                    <span className="material-symbols-outlined text-outline text-[16px]">calendar_today</span>
+                    {new Date(meeting.started_at).toLocaleDateString('id-ID', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    })}
+                  </span>
+                  <span>•</span>
+                  <span className="flex items-center gap-1">
+                    <span className="material-symbols-outlined text-outline text-[16px]">schedule</span>
+                    {new Date(meeting.started_at).toLocaleTimeString('id-ID', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}{' '}
+                    WIB
+                  </span>
+                  <span>•</span>
+                  <span className="flex items-center gap-1 text-primary font-medium">
+                    <span className="material-symbols-outlined text-[16px]">timer</span>
+                    Durasi {durationMin} Menit
+                  </span>
+                </div>
+              </div>
 
-              <div className="h-4 w-[1px] bg-surface-container-highest mx-0.5"></div>
-
-              {/* Share Dropdown Wrapper */}
-              <div className="relative">
+              {/* 1-Click Export Toolbar */}
+              <div className="flex flex-wrap items-center gap-space-xs glass-card p-1.5 rounded-2xl">
                 <button
                   type="button"
-                  onClick={() => setShareDropdownOpen(!shareDropdownOpen)}
-                  className="flex items-center gap-space-xs px-space-sm py-1.5 rounded-lg bg-primary text-on-primary font-body-semibold text-body-semibold hover:opacity-95 shadow-sm transition-all"
+                  onClick={handleCopyClipboard}
+                  className="flex items-center gap-space-xs px-space-sm py-2 min-h-[40px] rounded-xl glass-panel hover:scale-[1.02] text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all font-body-semibold text-body-semibold"
+                  title="Salin seluruh ringkasan & keputusan"
                 >
-                  <span className="material-symbols-outlined text-[18px]">share</span>
-                  <span>Bagikan</span>
-                  <span className="material-symbols-outlined text-[16px]">expand_more</span>
+                  <span className="material-symbols-outlined text-primary text-[18px]">content_copy</span>
+                  <span className="hidden sm:inline">Salin Catatan</span>
                 </button>
 
-                {shareDropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-48 rounded-xl bg-surface-container-high shadow-2xl p-1 z-30 flex flex-col gap-0.5">
-                    <button
-                      type="button"
-                      onClick={handleShareWhatsApp}
-                      className="w-full text-left px-space-sm py-2 rounded-lg hover:bg-surface-bright flex items-center gap-2 text-on-surface font-body-md text-body-md transition-colors"
-                    >
-                      <span className="material-symbols-outlined text-secondary text-[18px]">chat</span>
-                      WhatsApp
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleShareTelegram}
-                      className="w-full text-left px-space-sm py-2 rounded-lg hover:bg-surface-bright flex items-center gap-2 text-on-surface font-body-md text-body-md transition-colors"
-                    >
-                      <span className="material-symbols-outlined text-primary text-[18px]">send</span>
-                      Telegram
-                    </button>
-                  </div>
-                )}
+                <button
+                  type="button"
+                  onClick={handleDownloadMarkdown}
+                  className="flex items-center gap-space-xs px-space-sm py-2 min-h-[40px] rounded-xl hover:bg-white/40 dark:hover:bg-white/5 text-on-surface-variant hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all font-body-semibold text-body-semibold"
+                  title="Unduh file catatan"
+                >
+                  <span className="material-symbols-outlined text-secondary text-[18px]">download</span>
+                  <span className="hidden sm:inline">Unduh (.md)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handlePrintPdf}
+                  className="flex items-center gap-space-xs px-space-sm py-2 min-h-[40px] rounded-xl hover:bg-white/40 dark:hover:bg-white/5 text-on-surface-variant hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all font-body-semibold text-body-semibold"
+                  title="Cetak laporan PDF"
+                >
+                  <span className="material-symbols-outlined text-outline text-[18px]">print</span>
+                  <span className="hidden sm:inline">Cetak PDF</span>
+                </button>
+
+                <div className="h-4 w-[1px] bg-surface-container-highest mx-0.5"></div>
+
+                {/* Share Dropdown Wrapper */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setShareDropdownOpen(!shareDropdownOpen)}
+                    className="flex items-center gap-space-xs px-space-sm py-2 min-h-[40px] rounded-xl bg-amber-500 text-neutral-950 font-body-semibold text-body-semibold hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shadow-sm transition-all"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">share</span>
+                    <span>Bagikan</span>
+                    <span className="material-symbols-outlined text-[16px]">expand_more</span>
+                  </button>
+
+                  {shareDropdownOpen && (
+                    <div className="absolute right-0 mt-2 w-48 rounded-2xl glass-panel p-1.5 z-30 flex flex-col gap-0.5">
+                      <button
+                        type="button"
+                        onClick={handleShareWhatsApp}
+                        className="w-full text-left px-space-sm py-2 rounded-xl hover:bg-white/50 dark:hover:bg-white/10 flex items-center gap-2 text-on-surface font-body-md text-body-md transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-secondary text-[18px]">chat</span>
+                        WhatsApp
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleShareTelegram}
+                        className="w-full text-left px-space-sm py-2 rounded-xl hover:bg-white/50 dark:hover:bg-white/10 flex items-center gap-2 text-on-surface font-body-md text-body-md transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-primary text-[18px]">send</span>
+                        Telegram
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        </header>
+          </header>
 
-        {/* Main Grid: Ringkasan Rapat (Left) + Keputusan Penting (Right) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-lg items-start">
-          {/* Left Column: Executive Summary (7 Cols) */}
-          <div className="lg:col-span-7 flex flex-col gap-space-lg">
-            <article className="p-space-lg rounded-2xl bg-surface-container-low shadow-sm border border-surface-container-highest/40 flex flex-col gap-space-md relative overflow-hidden">
-              <div className="flex items-center gap-space-sm">
-                <div className="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
-                  <span className="material-symbols-outlined text-[20px]">description</span>
-                </div>
-                <h2 className="font-headline-sm text-headline-sm text-on-surface font-semibold">
-                  Ringkasan Rapat
-                </h2>
-              </div>
-
-              <div className="flex flex-col gap-space-sm text-on-surface-variant font-body-md text-body-md leading-relaxed whitespace-pre-line">
-                {meeting.summary || 'Belum ada ringkasan untuk rapat ini.'}
-              </div>
-            </article>
-          </div>
-
-          {/* Right Column: Key Decisions Card (5 Cols) */}
-          <div className="lg:col-span-5 flex flex-col gap-space-lg">
-            <article className="p-space-lg rounded-2xl bg-surface-container-low shadow-sm border border-surface-container-highest/40 flex flex-col gap-space-md">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-space-sm">
-                  <div className="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center text-secondary">
-                    <span className="material-symbols-outlined text-[20px]">gavel</span>
+          {/* Main Grid: Ringkasan Rapat (Left) + Keputusan Penting (Right) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Left Column: Executive Summary (7 Cols) */}
+            <div className="lg:col-span-7 flex flex-col gap-5">
+              <article className="p-6 rounded-[24px] glass-card flex flex-col gap-4 relative overflow-hidden">
+                <div className="flex items-center justify-between pb-2 border-b border-black/[0.05] dark:border-white/[0.06]">
+                  <span className="text-xs uppercase tracking-wider text-on-surface-variant/90 font-semibold">
+                    RINGKASAN RAPAT
+                  </span>
+                  <div className="w-7 h-7 rounded-full bg-amber-500 text-neutral-950 flex items-center justify-center shadow-sm">
+                    <span className="material-symbols-outlined text-[16px]">description</span>
                   </div>
-                  <h2 className="font-headline-sm text-headline-sm text-on-surface font-semibold">
-                    Keputusan Penting
+                </div>
+
+                <div className="flex flex-col gap-space-sm text-on-surface font-body-md text-body-md leading-relaxed whitespace-pre-line">
+                  {meeting.summary || 'Belum ada ringkasan untuk rapat ini.'}
+                </div>
+              </article>
+            </div>
+
+            {/* Right Column: Key Decisions Card (5 Cols) */}
+            <div className="lg:col-span-5 flex flex-col gap-5">
+              <article className="p-6 rounded-[24px] glass-card flex flex-col gap-4">
+                <div className="flex items-center justify-between pb-2 border-b border-black/[0.05] dark:border-white/[0.06]">
+                  <span className="text-xs uppercase tracking-wider text-on-surface-variant/90 font-semibold">
+                    KEPUTUSAN PENTING ({decisions.length})
+                  </span>
+                  <div className="w-7 h-7 rounded-full bg-amber-500 text-neutral-950 flex items-center justify-center shadow-sm">
+                    <span className="material-symbols-outlined text-[16px]">gavel</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.06]">
+                  {decisions.length === 0 ? (
+                    <p className="text-sm text-on-surface-variant italic py-2">Belum ada keputusan yang tercatat.</p>
+                  ) : (
+                    decisions.map((d, idx) => (
+                      <div
+                        key={d.id}
+                        className="py-3.5 px-2 flex items-start gap-3 hover:bg-white/40 dark:hover:bg-white/[0.04] rounded-xl transition-colors"
+                      >
+                        <span className="w-6 h-6 rounded-full glass-subtle text-xs font-bold text-on-surface flex items-center justify-center flex-shrink-0 mt-0.5">
+                          {idx + 1}
+                        </span>
+                        <p className="font-body-semibold text-sm text-on-surface leading-snug">
+                          {d.content}
+                        </p>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </article>
+            </div>
+          </div>
+
+          {/* Full Transcript Accordion */}
+          <section className="rounded-[24px] glass-card overflow-hidden">
+            {/* Accordion Header Button */}
+            <button
+              type="button"
+              onClick={() => setTranscriptExpanded(!transcriptExpanded)}
+              className="w-full px-6 py-4 flex items-center justify-between hover:bg-white/30 dark:hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors text-left"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-7 h-7 rounded-full bg-amber-500 text-neutral-950 flex items-center justify-center shadow-sm">
+                  <span className="material-symbols-outlined text-[16px]">transcribe</span>
+                </div>
+                <div className="flex flex-col">
+                  <h2 className="text-xs uppercase tracking-wider text-on-surface font-semibold">
+                    TRANSKRIP PERCAKAPAN LENGKAP
                   </h2>
+                  <span className="font-body-md text-xs text-on-surface-variant mt-0.5">
+                    Catatan percakapan rapat secara lengkap dan berurutan
+                  </span>
                 </div>
-                <span className="px-space-sm py-0.5 rounded-full bg-surface-container-high text-secondary text-xs font-semibold">
-                  {decisions.length} Keputusan
-                </span>
               </div>
 
-              <div className="flex flex-col gap-space-sm">
-                {decisions.length === 0 ? (
-                  <p className="text-sm text-on-surface-variant italic">Belum ada keputusan yang tercatat.</p>
+              <div className="flex items-center gap-space-sm">
+                <span className="text-xs text-on-surface-variant font-medium hidden sm:inline">
+                  {transcriptExpanded ? 'Tutup Transkrip' : 'Lihat Semua ›'}
+                </span>
+                <span className="material-symbols-outlined text-outline transition-transform duration-200">
+                  {transcriptExpanded ? 'expand_less' : 'expand_more'}
+                </span>
+              </div>
+            </button>
+
+            {/* Accordion Content */}
+            {transcriptExpanded && (
+              <div className="px-6 py-4 border-t border-black/[0.05] dark:border-white/[0.06]">
+                {meeting.transcript ? (
+                  <div className="divide-y divide-black/[0.05] dark:divide-white/[0.06] font-body-md text-sm text-on-surface leading-relaxed">
+                    {meeting.transcript.split('\n').filter(Boolean).map((line, idx) => (
+                      <div key={idx} className="py-3 px-2 hover:bg-white/35 dark:hover:bg-white/[0.03] rounded-lg">
+                        <p>{line}</p>
+                      </div>
+                    ))}
+                  </div>
                 ) : (
-                  decisions.map((d) => (
-                    <div
-                      key={d.id}
-                      className="p-space-md rounded-xl bg-surface-container flex items-start gap-space-sm hover:bg-surface-container-high transition-colors"
-                    >
-                      <span className="material-symbols-outlined text-secondary text-[20px] flex-shrink-0 mt-0.5">
-                        check_circle
-                      </span>
-                      <p className="font-body-semibold text-body-semibold text-on-surface">
-                        {d.content}
-                      </p>
-                    </div>
-                  ))
+                  <p className="text-on-surface-variant text-sm italic py-4 text-center">
+                    Transkrip audio tidak tersedia untuk pertemuan ini.
+                  </p>
                 )}
               </div>
-            </article>
-          </div>
+            )}
+          </section>
         </div>
-
-        {/* Full Transcript Accordion */}
-        <section className="rounded-2xl bg-surface-container-low shadow-sm overflow-hidden">
-          {/* Accordion Header Button */}
-          <button
-            type="button"
-            onClick={() => setTranscriptExpanded(!transcriptExpanded)}
-            className="w-full px-space-lg py-space-md flex items-center justify-between bg-surface-container-low hover:bg-surface-container transition-colors text-left"
-          >
-            <div className="flex items-center gap-space-sm">
-              <div className="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
-                <span className="material-symbols-outlined text-[20px]">transcribe</span>
-              </div>
-              <div className="flex flex-col">
-                <h2 className="font-headline-sm text-headline-sm text-on-surface font-semibold">
-                  Transkrip Percakapan Lengkap
-                </h2>
-                <span className="font-body-md text-xs text-on-surface-variant">
-                  Catatan percakapan rapat secara lengkap dan berurutan
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-space-sm">
-              <span className="font-caption-mono text-caption-mono text-on-surface-variant hidden sm:inline">
-                {transcriptExpanded ? 'Klik untuk Menutup' : 'Klik untuk Membuka'}
-              </span>
-              <span className="material-symbols-outlined text-outline transition-transform duration-200">
-                {transcriptExpanded ? 'expand_less' : 'expand_more'}
-              </span>
-            </div>
-          </button>
-
-          {/* Accordion Content */}
-          {transcriptExpanded && (
-            <div className="px-space-lg py-space-md border-t border-surface-container-highest/40 bg-surface-container">
-              {meeting.transcript ? (
-                <div className="space-y-3 font-body-md text-sm text-on-surface leading-relaxed">
-                  {meeting.transcript.split('\n').filter(Boolean).map((line, idx) => (
-                    <div key={idx} className="p-3 rounded-lg bg-surface-container-low">
-                      <p>{line}</p>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-on-surface-variant text-sm italic py-4 text-center">
-                  Transkrip audio tidak tersedia untuk pertemuan ini.
-                </p>
-              )}
-            </div>
-          )}
-        </section>
       </div>
     </div>
   );

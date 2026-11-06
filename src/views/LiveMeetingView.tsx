@@ -199,13 +199,14 @@ export function LiveMeetingView() {
     <div className="flex flex-col w-full pb-16">
       <Toast message={toastMessage} onClose={() => setToastMessage(null)} />
 
-      <div className="w-full max-w-[1520px] mx-auto px-margin md:px-margin-lg lg:px-gutter-lg py-space-md flex flex-col gap-space-lg">
-        {/* Sub-Nav & Session Command Bar */}
-        <div className="w-full flex flex-wrap items-center justify-between gap-space-md bg-surface-container rounded-xl p-space-md shadow-sm border border-surface-container-highest/40">
+      <div className="w-full max-w-[1520px] mx-auto px-margin md:px-margin-lg lg:px-gutter-lg py-space-lg">
+        <div className="glass-shell rounded-[28px] p-4 sm:p-6 lg:p-8 flex flex-col gap-6">
+          {/* Sub-Nav & Session Command Bar */}
+          <div className="w-full flex flex-wrap items-center justify-between gap-space-md glass-card rounded-[22px] p-space-md">
           <div className="flex items-center gap-space-md min-w-0">
             <Link
               to="/"
-              className="flex items-center gap-space-xs text-on-surface-variant hover:text-primary transition-colors text-body-semibold font-body-semibold px-space-sm py-1.5 rounded-lg hover:bg-surface-container-high"
+              className="flex items-center gap-space-xs text-on-surface-variant hover:text-primary transition-colors text-body-semibold font-body-semibold px-space-sm py-1.5 rounded-xl glass-subtle hover:scale-105"
             >
               <span className="material-symbols-outlined text-[18px]">arrow_back</span>
               <span>Kembali</span>
@@ -229,7 +230,7 @@ export function LiveMeetingView() {
             <button
               type="button"
               onClick={handleToggleMic}
-              className="flex items-center gap-space-xs px-space-md py-2 rounded-lg bg-surface-container-high hover:bg-surface-container-highest text-on-surface transition-all"
+              className="flex items-center gap-space-xs px-space-md py-2 rounded-xl glass-panel hover:scale-[1.02] text-on-surface transition-all"
             >
               <span className={`material-symbols-outlined text-[18px] ${isMicMuted ? 'text-error' : 'text-secondary'}`}>
                 {isMicMuted ? 'mic_off' : 'mic'}
@@ -243,7 +244,7 @@ export function LiveMeetingView() {
             <button
               type="button"
               onClick={() => setShowEndModal(true)}
-              className="flex items-center gap-space-xs px-space-md py-2 rounded-lg bg-error hover:bg-error-container text-on-error transition-all shadow-sm font-body-semibold"
+              className="flex items-center gap-space-xs px-space-md py-2 rounded-xl bg-error hover:bg-error-container text-on-error transition-all shadow-sm font-body-semibold"
             >
               <span className="material-symbols-outlined text-[18px]">stop_circle</span>
               <span>Selesaikan Rapat</span>
@@ -256,7 +257,7 @@ export function LiveMeetingView() {
           {/* Left Column: Timer & Audio Activity (5 cols on lg) */}
           <div className="lg:col-span-5 flex flex-col gap-space-lg">
             {/* Timer Card */}
-            <div className="bg-surface-container rounded-xl p-space-lg flex flex-col items-center justify-center relative overflow-hidden shadow-sm border border-surface-container-highest/40">
+            <div className="glass-card rounded-2xl p-space-lg flex flex-col items-center justify-center relative overflow-hidden">
               <div className="w-full flex items-center justify-between mb-space-md">
                 <div className="flex items-center gap-space-xs">
                   <span className="material-symbols-outlined text-primary text-[18px]">timer</span>
@@ -264,16 +265,16 @@ export function LiveMeetingView() {
                     Pengatur Waktu Rapat
                   </span>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant text-xs font-medium">
+                <span className="px-2.5 py-0.5 rounded-full glass-subtle text-on-surface-variant text-xs font-medium">
                   Target 15 Menit
                 </span>
               </div>
 
               {/* Circular Timer */}
-              <div className="relative w-60 h-60 md:w-64 md:h-64 rounded-full bg-surface-container-lowest flex items-center justify-center my-space-xs">
+              <div className="relative w-60 h-60 md:w-64 md:h-64 rounded-full glass-subtle flex items-center justify-center my-space-xs shadow-inner">
                 <svg className="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 240 240">
                   <circle
-                    className="text-surface-container-highest"
+                    className="text-surface-container-highest/60"
                     cx="120"
                     cy="120"
                     fill="none"
@@ -302,7 +303,7 @@ export function LiveMeetingView() {
                   <div className="font-display-hero text-[44px] leading-tight text-on-surface font-bold tracking-tight">
                     {formatTimer(remainingSeconds)}
                   </div>
-                  <div className="mt-2 px-3 py-1 rounded-full bg-surface-container-high text-xs font-medium text-secondary">
+                  <div className="mt-2 px-3 py-1 rounded-full glass-panel text-xs font-medium text-secondary">
                     {isMicMuted ? 'Rekaman Dijeda' : 'Sedang Mencatat...'}
                   </div>
                 </div>
@@ -310,7 +311,7 @@ export function LiveMeetingView() {
 
               {/* Quick Summary Under Timer */}
               <div className="w-full grid grid-cols-2 gap-space-sm mt-space-md pt-space-sm">
-                <div className="bg-surface-container-low rounded-lg p-space-sm text-center">
+                <div className="glass-subtle rounded-xl p-space-sm text-center">
                   <span className="text-xs text-on-surface-variant block">
                     Waktu Berjalan
                   </span>
@@ -318,7 +319,7 @@ export function LiveMeetingView() {
                     {formatTimer(elapsedSeconds)}
                   </span>
                 </div>
-                <div className="bg-surface-container-low rounded-lg p-space-sm text-center">
+                <div className="glass-subtle rounded-xl p-space-sm text-center">
                   <span className="text-xs text-on-surface-variant block">
                     Peserta Terdeteksi
                   </span>
@@ -330,7 +331,7 @@ export function LiveMeetingView() {
             </div>
 
             {/* Audio Waveform Card */}
-            <div className="bg-surface-container rounded-xl p-space-md flex flex-col gap-space-md shadow-sm border border-surface-container-highest/40">
+            <div className="glass-card rounded-2xl p-space-md flex flex-col gap-space-md">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-space-xs">
                   <span className="material-symbols-outlined text-secondary text-[20px]">graphic_eq</span>
@@ -344,7 +345,7 @@ export function LiveMeetingView() {
               </div>
 
               {/* Dynamic Waveform Visualizer Bars */}
-              <div className="w-full bg-surface-container-lowest rounded-lg p-space-md flex items-end justify-between h-24 gap-1.5 overflow-hidden">
+              <div className="w-full glass-subtle rounded-xl p-space-md flex items-end justify-between h-24 gap-1.5 overflow-hidden">
                 {barHeights.map((height, idx) => (
                   <div
                     key={idx}
@@ -361,11 +362,11 @@ export function LiveMeetingView() {
           {/* Right Column: Live Streaming Transcript Container (7 cols on lg) */}
           <div className="lg:col-span-7 flex flex-col gap-space-lg">
             {/* Live Transcript Card */}
-            <div className="bg-surface-container rounded-xl flex flex-col h-full min-h-[520px] shadow-sm border border-surface-container-highest/40 overflow-hidden">
+            <div className="glass-card rounded-2xl flex flex-col h-full min-h-[520px] overflow-hidden">
               {/* Transcript Header */}
-              <div className="p-space-md bg-surface-container-high flex flex-wrap items-center justify-between gap-space-sm border-b border-surface-container-highest/40">
+              <div className="p-space-md glass-panel flex flex-wrap items-center justify-between gap-space-sm border-b border-white/40 dark:border-white/10">
                 <div className="flex items-center gap-space-sm">
-                  <div className="w-8 h-8 rounded-lg bg-surface-container-highest flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-lg glass-subtle flex items-center justify-center">
                     <span className="material-symbols-outlined text-primary text-[18px]">record_voice_over</span>
                   </div>
                   <div>
@@ -383,7 +384,7 @@ export function LiveMeetingView() {
                   <button
                     type="button"
                     onClick={() => setAutoScroll(!autoScroll)}
-                    className="flex items-center gap-space-xs px-space-sm py-1.5 rounded-lg bg-surface-container text-on-surface hover:bg-surface-container-lowest text-label-sm font-label-sm transition-colors"
+                    className="flex items-center gap-space-xs px-space-sm py-1.5 rounded-xl glass-subtle text-on-surface hover:scale-105 text-label-sm font-label-sm transition-all"
                   >
                     <span className="material-symbols-outlined text-[16px] text-primary">
                       vertical_align_bottom
@@ -395,7 +396,7 @@ export function LiveMeetingView() {
                   <button
                     type="button"
                     onClick={handleCopyTranscript}
-                    className="flex items-center gap-space-xs px-space-sm py-1.5 rounded-lg bg-surface-container text-on-surface hover:bg-surface-container-lowest text-label-sm font-label-sm transition-colors"
+                    className="flex items-center gap-space-xs px-space-sm py-1.5 rounded-xl glass-subtle text-on-surface hover:scale-105 text-label-sm font-label-sm transition-all"
                   >
                     <span className="material-symbols-outlined text-[16px]">content_copy</span>
                     <span>Salin Teks</span>
@@ -411,7 +412,7 @@ export function LiveMeetingView() {
                 {transcripts.map((item) => (
                   <div
                     key={item.id}
-                    className="flex flex-col gap-1 bg-surface-container-low p-space-md rounded-xl transition-all hover:bg-surface-container-high"
+                    className="flex flex-col gap-1 glass-subtle p-space-md rounded-xl transition-all hover:scale-[1.005]"
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-space-xs">
@@ -431,7 +432,7 @@ export function LiveMeetingView() {
                 ))}
 
                 {/* Live stream indicator */}
-                <div className="p-space-md rounded-xl bg-surface-container-lowest border border-dashed border-primary/40 flex items-center gap-2">
+                <div className="p-space-md rounded-xl glass-subtle border border-dashed border-primary/40 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-secondary animate-ping"></span>
                   <span className="text-sm text-primary font-medium">
                     Mendengarkan percakapan rapat...
@@ -440,6 +441,7 @@ export function LiveMeetingView() {
               </div>
             </div>
           </div>
+        </div>
         </div>
       </div>
 
