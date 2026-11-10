@@ -40,6 +40,12 @@ Deno.serve(async (req: Request) => {
       formData.append("model", "whisper-large-v3");
       formData.append("language", "id");
       formData.append("response_format", "text");
+      // Parameter optimasi berdasarkan rekomendasi jurnal Fathony et al. (ELKOM 2025):
+      formData.append("temperature", "0");
+      formData.append(
+        "prompt",
+        "Transkrip percakapan rapat, daily standup, notulensi proyek teknologi, IoT, dan koordinasi tim dalam Bahasa Indonesia formal maupun kasual."
+      );
 
       const whisperRes = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
         method: "POST",
@@ -90,6 +96,10 @@ Deno.serve(async (req: Request) => {
     { "task": "deskripsi tugas", "assignee": "nama orang" }
   ]
 }
+
+Aturan Penanganan:
+- Analisis transkrip secara objektif.
+- Jika terdapat kata atau frasa repetitif abnormal (looping hallucination) akibat kebisingan mikrofon atau periode hening, abaikan anomali tersebut dan fokus pada esensi percakapan manusia yang valid.
 
 Transkrip:
 ${transcript}`;

@@ -158,11 +158,11 @@ Mengunggah rekaman suara untuk diproses oleh Speech-to-Text Whisper dan LLaMA 3.
 
 * **Path:** `/functions/v1/ingest-audio`
 * **Method:** `POST`
-* **Spesifikasi Berkas Audio:**
+* **Spesifikasi Berkas Audio (Standar Emas Whisper):**
   * **Format:** WAV (Header RIFF standar)
-  * **Sampling Rate:** `16000 Hz` (16 kHz)
+  * **Sampling Rate:** `16000 Hz` (16 kHz) — *Wajib: Sesuai rekomendasi Fathony et al. (ELKOM 2025) untuk akurasi Whisper optimal.*
   * **Bit Depth:** `16-bit Signed Integer (PCM)`
-  * **Channels:** `Mono (1 channel)`
+  * **Channels:** `Mono (1 channel)` (L/R pin INMP441 dihubungkan ke GND untuk Left Channel)
   * **Encoding:** Base64 string
 * **Request Body:**
   ```json
@@ -184,14 +184,45 @@ Mengunggah rekaman suara untuk diproses oleh Speech-to-Text Whisper dan LLaMA 3.
 
 ---
 
+### 4.1 Mitigasi Timeout & Batas Memori Audio (Pelajaran Jurnal ELKOM 2025)
+
+> [!WARNING]
+> **Pencegahan Kegagalan Jaringan & Crash Memori:**
+> Pada eksperimen jurnal Fathony et al. (2025), pengiriman berkas suara besar (> 50 MB) secara utuh dalam format Base64 mengalami **kegagalan total (network timeout & SSL handshake drop)**. Selain itu, ESP32-S3 hanya memiliki SRAM internal ~512 KB, sehingga rekaman rapat 10–15 menit akan langsung memicu *Out of Memory (OOM) Panic* jika disimpan di SRAM internal.
+
+**Aturan Wajib Firmware ESP32-S3:**
+1. **Gunakan Eksternal PSRAM:** Alokasikan buffer perekaman audio menggunakan `ps_malloc()` di modul PSRAM 8 MB ESP32-S3, jangan gunakan `malloc()` biasa di SRAM internal.
+2. **Batasi Ukuran Payload per Request:**
+   - Jangan menumpuk rekaman rapat 30 menit ke dalam satu string Base64 tunggal (ukuran WAV uncompressed 16kHz 16-bit mono adalah ~1,92 MB per menit audio; Base64 menambah overhead 33% menjadi ~2,5 MB per menit).
+   - **Rekomendasi Praktis:** Kirim rekaman dalam segmen 60–120 detik (payload base64 ~2,5–5 MB) atau gunakan microSD lokal sebagai temporary buffer sebelum transmisi.
+3. **HTTP Client Timeout:** Berikan `http.setTimeout(60000)` (minimal 60 detik) untuk mengantisipasi jeda transmisi WiFi dan inferensi cloud.
+
+---
+
+### 4.2 Silence Gate & Deteksi Aktivitas Suara (VAD Sederhana)
+
+> [!IMPORTANT]
+> **Mencegah Fenomena Looping Hallucination (Kasus WER 645%):**
+> Jurnal ELKOM 2025 mengungkap bahwa Whisper sangat rentan menghasilkan *insertion error* masif (mengulang-ulang kalimat acak tanpa henti) saat disajikan audio hening (*silence*) atau suara dengung mic berkepanjangan tanpa ada percakapan manusia.
+
+**Implementasi Silence Gate di ESP32:**
+Firmware harus menghitung energi amplitudo *Root Mean Square* (RMS) pada setiap buffer audio PCM 16-bit:
+$$\text{RMS} = \sqrt{\frac{1}{N} \sum_{i=1}^{N} x[i]^2}$$
+* **Threshold Hening:** Jika nilai $\text{RMS} < 250$ (ambang batas hening ruangan rapat), tandai sebagai audio kosong (*idle silence*).
+* **Hemat Bandwidth & Akurasi:** Jika peserta rapat sedang istirahat atau diam selama > 10 detik, firmware tidak perlu mengonsumsi kuota pengiriman audio kosong ke cloud.
+
+---
+
 ## 5. Referensi Kode C++ Firmware (Arduino IDE / PlatformIO)
 
-Salin struktur pustaka berikut untuk integrasi cepat di ESP32:
+Salin struktur pustaka berikut untuk integrasi cepat di ESP32-S3:
 
 ```cpp
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
+#include <driver/i2s.h>
+#include <math.h>
 
 // ==========================================
 // KONFIGURASI JARINGAN & CLOUD SUPABASE
@@ -202,6 +233,16 @@ const char* WIFI_PASSWORD = "PASSWORD_WIFI";
 const char* SUPABASE_BASE_URL = "https://qpbarnvnapkfnntvbnjx.supabase.co";
 const char* SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFwYmFybnZuYXBrZm5udHZibmp4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQyMzMxNDIsImV4cCI6MjA5OTgwOTE0Mn0.uFjp1rEkufNSMxi835GhskftploqsoopJWRkOXwVCok";
 
+// ==========================================
+// KONFIGURASI I2S MIKROFON INMP441 (16kHz 16-bit Mono)
+// ==========================================
+#define I2S_PORT         I2S_NUM_0
+#define I2S_SCK_PIN      GPIO_NUM_14 // BCLK / Serial Clock
+#define I2S_WS_PIN       GPIO_NUM_15 // WS / Word Select (LRC)
+#define I2S_SD_PIN       GPIO_NUM_32 // SD / Serial Data IN
+#define SAMPLE_RATE      16000       // 16 kHz (Standar Emas Whisper)
+#define SILENCE_RMS_TH   250         // Ambang batas hening (VAD threshold)
+
 String currentMeetingId = "";
 unsigned long lastHeartbeatTime = 0;
 const unsigned long HEARTBEAT_INTERVAL = 8000; // Kirim tiap 8 detik
@@ -211,6 +252,41 @@ void applyHeaders(HTTPClient &http) {
   http.addHeader("Content-Type", "application/json");
   http.addHeader("apikey", SUPABASE_ANON_KEY);
   http.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
+}
+
+// 0. INISIALISASI I2S INMP441
+void initI2S() {
+  i2s_config_t i2s_config = {
+    .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX),
+    .sample_rate = SAMPLE_RATE,
+    .bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT,
+    .channel_format = I2S_CHANNEL_FMT_ONLY_LEFT, // INMP441 L/R pin dihubungkan ke GND
+    .communication_format = I2S_COMM_FORMAT_STAND_I2S,
+    .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
+    .dma_buf_count = 4,
+    .dma_buf_len = 512,
+    .use_apll = false
+  };
+
+  i2s_pin_config_t pin_config = {
+    .bck_io_num = I2S_SCK_PIN,
+    .ws_io_num = I2S_WS_PIN,
+    .data_out_num = I2S_PIN_NO_CHANGE,
+    .data_in_io_num = I2S_SD_PIN
+  };
+
+  i2s_driver_install(I2S_PORT, &i2s_config, 0, NULL);
+  i2s_set_pin(I2S_PORT, &pin_config);
+  Serial.println("[I2S] Driver terpasang pada 16kHz 16-bit Mono.");
+}
+
+// Helper kalkulasi RMS untuk Silence Gate (VAD)
+float calculateRMS(int16_t* samples, int count) {
+  int64_t sumSquare = 0;
+  for (int i = 0; i < count; i++) {
+    sumSquare += (int32_t)samples[i] * samples[i];
+  }
+  return sqrt(sumSquare / (float)count);
 }
 
 // 1. PENGIRIMAN HEARTBEAT
@@ -287,7 +363,7 @@ bool endMeeting() {
   return (httpCode == 200);
 }
 
-// 4. INGEST REKAMAN AUDIO KE AI (BASE64 WAV)
+// 4. INGEST REKAMAN AUDIO KE AI (BASE64 WAV DENGAN PSRAM & TIMEOUT GUARD)
 bool ingestAudio(String base64WavData) {
   if (WiFi.status() != WL_CONNECTED || currentMeetingId == "") return false;
 
@@ -295,9 +371,9 @@ bool ingestAudio(String base64WavData) {
   String url = String(SUPABASE_BASE_URL) + "/functions/v1/ingest-audio";
   http.begin(url);
   applyHeaders(http);
-  http.setTimeout(45000); // Berikan toleransi timeout 45 detik untuk inferensi Groq
+  http.setTimeout(60000); // 60 detik timeout untuk transmisi & inferensi Groq LPU
 
-  // Catatan: Gunakan payload stream atau buffer PSRAM jika payload audio berukuran besar (> 500KB)
+  // Membangun payload JSON (gunakan PSRAM jika ukuran string besar)
   String payload = "{\"meeting_id\":\"" + currentMeetingId + "\",\"audio_base64\":\"" + base64WavData + "\"}";
 
   int httpCode = http.POST(payload);
@@ -306,6 +382,8 @@ bool ingestAudio(String base64WavData) {
     currentMeetingId = ""; // Reset setelah sukses
     http.end();
     return true;
+  } else {
+    Serial.printf("[INGEST] Gagal HTTP %d: %s\n", httpCode, http.getString().c_str());
   }
   http.end();
   return false;
@@ -320,6 +398,9 @@ void setup() {
     Serial.print(".");
   }
   Serial.println("\nWiFi terhubung!");
+
+  // Inisialisasi mikrofon I2S
+  initI2S();
 }
 
 void loop() {
@@ -366,6 +447,10 @@ curl -i -X POST https://qpbarnvnapkfnntvbnjx.supabase.co/functions/v1/start-meet
 Sebelum robot Mochi diintegrasikan secara final, pastikan tim hardware telah mencentang seluruh poin berikut:
 - [ ] ESP32 dapat terhubung ke WiFi kampus/lokal dengan stabil.
 - [ ] ESP32 rutin mengirim heartbeat setiap ≤ 10 detik (verifikasi dashboard tidak pernah "Disconnected").
-- [ ] Format audio I2S INMP441 dikonfigurasi pada 16kHz 16-bit Mono.
+- [ ] Format audio I2S INMP441 dikonfigurasi pada **16 kHz 16-bit Mono (Left Channel)** sesuai standar input Whisper.
+- [ ] Alokasi buffer audio menggunakan memori eksternal PSRAM (`ps_malloc`) untuk mencegah *Out-of-Memory panic* pada SRAM internal.
+- [ ] Implementasi kalkulasi RMS / Silence Threshold untuk mencegah pengiriman suara hening berlama-lama yang memicu *looping hallucination* Whisper.
+- [ ] Timeout HTTP client diatur minimal 60 detik (`http.setTimeout(60000)`).
 - [ ] Header HTTP `apikey` dan `Authorization` disematkan pada setiap request.
 - [ ] Respons HTTP 200 ditangani dengan benar pada state machine firmware.
+
