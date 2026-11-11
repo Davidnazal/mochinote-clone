@@ -1,12 +1,22 @@
 import { useState } from 'react';
-import { NavLink, Link } from 'react-router-dom';
+import { NavLink, Link, useLocation } from 'react-router-dom';
 import { useDevice } from '../../context/DeviceContext';
 import { useTheme } from '../../context/ThemeContext';
+import { useAuth } from '../../context/AuthContext';
 
 export function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { deviceState, isOnline, isDemoMode } = useDevice();
   const { theme, toggleTheme } = useTheme();
+  const { user, signOut } = useAuth();
+  const location = useLocation();
+
+  const isLoginPage = location.pathname === '/login';
+
+  const handleSignOut = async () => {
+    setMobileMenuOpen(false);
+    await signOut();
+  };
 
   const navLinks = [
     {
@@ -83,49 +93,55 @@ export function Navbar() {
           </Link>
 
           {/* Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-1 md:gap-space-xs" aria-label="Navigasi Utama">
-            {navLinks.map((link) => (
-              <NavLink
-                key={link.to}
-                to={link.to}
-                end={link.to === '/'}
-                className={({ isActive }) =>
-                  `px-3.5 py-1.5 md:px-space-md md:py-space-xs rounded-lg font-body-semibold text-body-semibold transition-all ${
-                    isActive
-                      ? 'glass-panel text-on-surface font-semibold shadow-sm'
-                      : 'text-on-surface-variant hover:text-on-surface hover:bg-white/40 dark:hover:bg-white/5'
-                  }`
-                }
-              >
-                {link.label}
-              </NavLink>
-            ))}
-          </nav>
+          {!isLoginPage && (
+            <nav className="hidden md:flex items-center gap-1 md:gap-space-xs" aria-label="Navigasi Utama">
+              {navLinks.map((link) => (
+                <NavLink
+                  key={link.to}
+                  to={link.to}
+                  end={link.to === '/'}
+                  className={({ isActive }) =>
+                    `px-3.5 py-1.5 md:px-space-md md:py-space-xs rounded-lg font-body-semibold text-body-semibold transition-all ${
+                      isActive
+                        ? 'glass-panel text-on-surface font-semibold shadow-sm'
+                        : 'text-on-surface-variant hover:text-on-surface hover:bg-white/40 dark:hover:bg-white/5'
+                    }`
+                  }
+                >
+                  {link.label}
+                </NavLink>
+              ))}
+            </nav>
+          )}
         </div>
 
         {/* Status and Controls */}
         <div className="flex items-center gap-space-sm sm:gap-space-md">
-          {/* Live Indicator Pill */}
-          <div className="flex items-center gap-space-xs px-space-md py-1 rounded-full glass-subtle relative">
-            <span className="relative flex h-2 w-2">
-              <span
-                className={`animate-ping absolute inline-flex h-full w-full rounded-full ${status.pingColor} opacity-75`}
-              ></span>
-              <span className={`relative inline-flex rounded-full h-2 w-2 ${status.dotColor}`}></span>
-            </span>
-            <span className={`font-label-sm text-label-sm ${status.color} font-medium`}>
-              {status.label}
-            </span>
-          </div>
+          {!isLoginPage && (
+            <>
+              {/* Live Indicator Pill */}
+              <div className="flex items-center gap-space-xs px-space-md py-1 rounded-full glass-subtle relative">
+                <span className="relative flex h-2 w-2">
+                  <span
+                    className={`animate-ping absolute inline-flex h-full w-full rounded-full ${status.pingColor} opacity-75`}
+                  ></span>
+                  <span className={`relative inline-flex rounded-full h-2 w-2 ${status.dotColor}`}></span>
+                </span>
+                <span className={`font-label-sm text-label-sm ${status.color} font-medium`}>
+                  {status.label}
+                </span>
+              </div>
 
-          {/* Demo Mode Badge */}
-          {isDemoMode && (
-            <div className="hidden sm:flex items-center gap-space-xs px-space-sm py-1 rounded-full glass-subtle">
-              <span className="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
-              <span className="font-caption-mono text-[11px] text-tertiary tracking-wider font-semibold">
-                MODE SIMULASI
-              </span>
-            </div>
+              {/* Demo Mode Badge */}
+              {isDemoMode && (
+                <div className="hidden sm:flex items-center gap-space-xs px-space-sm py-1 rounded-full glass-subtle">
+                  <span className="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                  <span className="font-caption-mono text-[11px] text-tertiary tracking-wider font-semibold">
+                    MODE SIMULASI
+                  </span>
+                </div>
+              )}
+            </>
           )}
 
           {/* Theme Toggle Button */}
@@ -141,27 +157,68 @@ export function Navbar() {
             </span>
           </button>
 
-          {/* User Icon */}
-          <div className="w-9 h-9 min-h-[36px] min-w-[36px] rounded-full bg-primary/90 backdrop-blur-md border border-white/30 flex items-center justify-center shadow-sm">
-            <span className="material-symbols-outlined text-on-primary text-[20px]">person</span>
-          </div>
+          {!isLoginPage && (
+            <>
+              {/* User Account Controls */}
+              {user ? (
+                <>
+                  {/* Desktop Account Badge */}
+                  <div className="hidden md:flex items-center gap-2 pl-1 pr-1.5 py-1 rounded-full glass-subtle border border-white/40 dark:border-white/10 shadow-sm">
+                    <div
+                      className="w-7 h-7 min-w-[28px] min-h-[28px] rounded-full bg-primary text-on-primary font-bold text-xs flex items-center justify-center shadow-sm select-none"
+                      title={user.email || 'Akun Pengguna'}
+                    >
+                      {user.email?.charAt(0).toUpperCase() || 'U'}
+                    </div>
+                    <span
+                      className="max-w-[120px] truncate text-xs font-medium text-on-surface-variant"
+                      title={user.email || ''}
+                    >
+                      {user.email}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="w-7 h-7 min-w-[28px] min-h-[28px] rounded-full flex items-center justify-center text-on-surface-variant hover:text-error hover:bg-error/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      title="Keluar"
+                      aria-label="Keluar dari akun"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">logout</span>
+                    </button>
+                  </div>
 
-          {/* Mobile menu trigger */}
-          <button
-            type="button"
-            className="md:hidden p-2 min-h-[40px] min-w-[40px] rounded-lg text-on-surface-variant hover:text-on-surface glass-subtle flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            aria-label="Toggle Menu"
-          >
-            <span className="material-symbols-outlined text-[24px]">
-              {mobileMenuOpen ? 'close' : 'menu'}
-            </span>
-          </button>
+                  {/* Mobile Avatar Circle */}
+                  <div
+                    className="md:hidden w-8 h-8 min-w-[32px] min-h-[32px] rounded-full bg-primary text-on-primary font-bold text-xs flex items-center justify-center shadow-sm select-none"
+                    title={user.email || 'Akun Pengguna'}
+                  >
+                    {user.email?.charAt(0).toUpperCase() || 'U'}
+                  </div>
+                </>
+              ) : (
+                <div className="w-9 h-9 min-h-[36px] min-w-[36px] rounded-full bg-primary/90 backdrop-blur-md border border-white/30 flex items-center justify-center shadow-sm">
+                  <span className="material-symbols-outlined text-on-primary text-[20px]">person</span>
+                </div>
+              )}
+
+              {/* Mobile menu trigger */}
+              <button
+                type="button"
+                className="md:hidden p-2 min-h-[40px] min-w-[40px] rounded-lg text-on-surface-variant hover:text-on-surface glass-subtle flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                aria-label="Toggle Menu"
+              >
+                <span className="material-symbols-outlined text-[24px]">
+                  {mobileMenuOpen ? 'close' : 'menu'}
+                </span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
       {/* Mobile Drawer */}
-      {mobileMenuOpen && (
+      {!isLoginPage && mobileMenuOpen && (
         <div className="md:hidden border-t border-white/40 dark:border-white/10 glass-panel px-4 py-3 space-y-1">
           {navLinks.map((link) => (
             <NavLink
@@ -202,6 +259,28 @@ export function Navbar() {
               Ubah
             </span>
           </button>
+
+          {user && (
+            <div className="pt-2 mt-2 border-t border-white/40 dark:border-white/10 space-y-2">
+              <div className="flex items-center gap-2 px-3 py-1.5 text-xs text-on-surface-variant">
+                <div
+                  className="w-6 h-6 rounded-full bg-primary text-on-primary font-bold text-xs flex items-center justify-center shadow-sm select-none shrink-0"
+                >
+                  {user.email?.charAt(0).toUpperCase() || 'U'}
+                </div>
+                <span className="truncate font-medium">{user.email}</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-error hover:bg-error/10 transition-colors"
+                aria-label="Keluar dari akun"
+              >
+                <span className="material-symbols-outlined text-[18px]">logout</span>
+                <span>Keluar (Logout)</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
     </header>
