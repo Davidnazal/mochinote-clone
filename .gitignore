@@ -32,3 +32,4 @@ dist-ssr
 
 # Superpowers / Scratch
 .superpowers/
+supabase/.temp/

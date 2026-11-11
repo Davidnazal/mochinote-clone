@@ -48,9 +48,9 @@ Developer firmware **wajib** menyematkan kredensial berikut ke dalam konfigurasi
 
 | Parameter | Nilai Resmi |
 |---|---|
-| **Base Endpoint URL** | `https://qpbarnvnapkfnntvbnjx.supabase.co` |
+| **Base Endpoint URL** | `https://eadxlckhfalwmaqveriw.supabase.co` |
 | **API Header Key** | `apikey` dan `Authorization: Bearer <ANON_KEY>` |
-| **Supabase Anon Key** | `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFwYmFybnZuYXBrZm5udHZibmp4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQyMzMxNDIsImV4cCI6MjA5OTgwOTE0Mn0.uFjp1rEkufNSMxi835GhskftploqsoopJWRkOXwVCok` |
+| **Supabase Anon Key** | `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVhZHhsY2toZmFsd21hcXZlcml3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQzNzE1OTQsImV4cCI6MjEwOTk0NzU5NH0.xi8qCPPIGrz3W6x5z89TNbyzhecPBS7z2MpYHa6ciQw` |
 | **Device ID** | `"mochi-01"` *(hardcoded / default unit)* |
 
 ---
@@ -230,8 +230,8 @@ Salin struktur pustaka berikut untuk integrasi cepat di ESP32-S3:
 const char* WIFI_SSID     = "NAMA_WIFI_ANDA";
 const char* WIFI_PASSWORD = "PASSWORD_WIFI";
 
-const char* SUPABASE_BASE_URL = "https://qpbarnvnapkfnntvbnjx.supabase.co";
-const char* SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFwYmFybnZuYXBrZm5udHZibmp4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQyMzMxNDIsImV4cCI6MjA5OTgwOTE0Mn0.uFjp1rEkufNSMxi835GhskftploqsoopJWRkOXwVCok";
+const char* SUPABASE_BASE_URL = "https://eadxlckhfalwmaqveriw.supabase.co";
+const char* SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVhZHhsY2toZmFsd21hcXZlcml3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQzNzE1OTQsImV4cCI6MjEwOTk0NzU5NH0.xi8qCPPIGrz3W6x5z89TNbyzhecPBS7z2MpYHa6ciQw";
 
 // ==========================================
 // KONFIGURASI I2S MIKROFON INMP441 (16kHz 16-bit Mono)
@@ -424,18 +424,18 @@ Tim hardware dapat memverifikasi bahwa endpoint bekerja tanpa perlu membuka anta
 
 ### Uji 1: Kirim Heartbeat
 ```bash
-curl -i -X POST https://qpbarnvnapkfnntvbnjx.supabase.co/functions/v1/update-device-status \
+curl -i -X POST https://eadxlckhfalwmaqveriw.supabase.co/functions/v1/update-device-status \
   -H "Content-Type: application/json" \
-  -H "apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFwYmFybnZuYXBrZm5udHZibmp4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQyMzMxNDIsImV4cCI6MjA5OTgwOTE0Mn0.uFjp1rEkufNSMxi835GhskftploqsoopJWRkOXwVCok" \
+  -H "apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVhZHhsY2toZmFsd21hcXZlcml3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQzNzE1OTQsImV4cCI6MjEwOTk0NzU5NH0.xi8qCPPIGrz3W6x5z89TNbyzhecPBS7z2MpYHa6ciQw" \
   -d '{"state": "listening", "wifi_rssi": -48}'
 ```
 *Hasil yang diharapkan: HTTP 200 OK dengan payload `{"status":"ok","state":"listening","wifi_rssi":-48}`.*
 
 ### Uji 2: Mulai Sesi Rapat
 ```bash
-curl -i -X POST https://qpbarnvnapkfnntvbnjx.supabase.co/functions/v1/start-meeting \
+curl -i -X POST https://eadxlckhfalwmaqveriw.supabase.co/functions/v1/start-meeting \
   -H "Content-Type: application/json" \
-  -H "apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFwYmFybnZuYXBrZm5udHZibmp4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQyMzMxNDIsImV4cCI6MjA5OTgwOTE0Mn0.uFjp1rEkufNSMxi835GhskftploqsoopJWRkOXwVCok" \
+  -H "apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVhZHhsY2toZmFsd21hcXZlcml3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQzNzE1OTQsImV4cCI6MjEwOTk0NzU5NH0.xi8qCPPIGrz3W6x5z89TNbyzhecPBS7z2MpYHa6ciQw" \
   -d '{"title": "Test Rapat dari Hardware"}'
 ```
 *Hasil yang diharapkan: HTTP 200 OK dengan `meeting_id` UUID baru.*
