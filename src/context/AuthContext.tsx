@@ -153,9 +153,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     password: string
   ): Promise<{ error: Error | null; user: User | null }> => {
     try {
+      const redirectUrl =
+        typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
+
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
+        options: {
+          emailRedirectTo: redirectUrl,
+        },
       });
 
       if (error) {
