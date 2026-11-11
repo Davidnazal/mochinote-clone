@@ -20,11 +20,13 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json();
     const meeting_id = body.meeting_id;
+    const is_chunk = Boolean(body.is_chunk);
+    const chunk_index = body.chunk_index || 1;
     if (!meeting_id) {
       throw new Error("meeting_id is required");
     }
 
-    let transcript = body.transcript_direct || "";
+    let transcript = body.transcript_direct || body.text || "";
 
     // 1. Process Audio with Groq Whisper if audio_base64 provided
     if (body.audio_base64 && groqApiKey) {
@@ -66,6 +68,36 @@ Deno.serve(async (req: Request) => {
     if (!transcript.trim()) {
       transcript =
         "[00:05] Budi: Sesi standup dimulai. Progres sinkronisasi hardware ESP32 dan dashboard berjalan lancar.\n[00:30] Siti: Semua endpoint Edge Function berhasil diverifikasi.\n[01:10] Andi: UI responsif dan antislop standar terpenuhi 100%.";
+    }
+
+    // If this is a 30-second live chunk (is_chunk === true), append transcript & keep recording!
+    if (is_chunk) {
+      const { data: existingMeeting } = await supabaseClient
+        .from("meetings")
+        .select("transcript")
+        .eq("id", meeting_id)
+        .maybeSingle();
+
+      const prevTranscript = existingMeeting?.transcript ? `${existingMeeting.transcript}\n` : "";
+      const combinedTranscript = `${prevTranscript}${transcript.trim()}`;
+
+      await supabaseClient
+        .from("meetings")
+        .update({ transcript: combinedTranscript })
+        .eq("id", meeting_id);
+
+      return new Response(
+        JSON.stringify({
+          meeting_id,
+          chunk_index,
+          status: "recording",
+          transcript_chunk: transcript,
+        }),
+        {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          status: 200,
+        }
+      );
     }
 
     let parsedResult = {

@@ -6,8 +6,6 @@ import { useDevice } from '../context/DeviceContext';
 import { supabase } from '../lib/supabase';
 import type { Meeting } from '../types/database';
 
-const DEFAULT_STANDUP_DURATION_SEC = 900; // 15 menit
-
 interface TranscriptItem {
   id: string;
   speaker: string;
@@ -18,16 +16,19 @@ interface TranscriptItem {
 
 export function LiveMeetingView() {
   const navigate = useNavigate();
-  const { simulateStateChange } = useDevice();
+  const {
+    simulateStateChange,
+    elapsedMeetingSeconds,
+    deviceState,
+    stopAndResetMeetingTimer,
+    startNewMeetingFromDashboard,
+  } = useDevice();
 
   const [activeMeeting, setActiveMeeting] = useState<Meeting | null>(null);
   const [showEndModal, setShowEndModal] = useState<boolean>(false);
   const [isEnding, setIsEnding] = useState<boolean>(false);
   const [isMicMuted, setIsMicMuted] = useState<boolean>(false);
 
-  // Timer state
-  const [remainingSeconds, setRemainingSeconds] = useState<number>(DEFAULT_STANDUP_DURATION_SEC);
-  const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [autoScroll, setAutoScroll] = useState<boolean>(true);
 
@@ -70,7 +71,13 @@ export function LiveMeetingView() {
 
   const transcriptScrollContainerRef = useRef<HTMLDivElement>(null);
 
-  // 1. Fetch current active recording meeting
+  // 1. Fetch current active recording meeting & sync live 30s chunks
+  const [liveChunks, setLiveChunks] = useState<TranscriptItem[]>([]);
+
+  useEffect(() => {
+    setIsMicMuted(deviceState === 'muted');
+  }, [deviceState]);
+
   const fetchActiveMeeting = useCallback(async () => {
     try {
       const { data, error } = await supabase
@@ -83,6 +90,23 @@ export function LiveMeetingView() {
 
       if (error) throw error;
       setActiveMeeting(data);
+
+      if (data?.transcript) {
+        const lines = data.transcript
+          .split('\n')
+          .map((l: string) => l.trim())
+          .filter(Boolean);
+        const parsed: TranscriptItem[] = lines.map((line: string, i: number) => ({
+          id: `chunk-${i + 1}`,
+          speaker: `Chunk #${i + 1}`,
+          role: 'Whisper 30s ASR',
+          time: `${String(Math.floor(((i + 1) * 30) / 60)).padStart(2, '0')}:${String(((i + 1) * 30) % 60).padStart(2, '0')}`,
+          text: line,
+        }));
+        if (parsed.length > 0) {
+          setLiveChunks(parsed);
+        }
+      }
     } catch (err) {
       console.warn('Failed to fetch active meeting, using local mock session:', err);
     }
@@ -90,6 +114,7 @@ export function LiveMeetingView() {
 
   useEffect(() => {
     fetchActiveMeeting();
+    const poll = setInterval(fetchActiveMeeting, 4000);
 
     const channel = supabase
       .channel('live_meeting_channel')
@@ -101,18 +126,15 @@ export function LiveMeetingView() {
       .subscribe();
 
     return () => {
+      clearInterval(poll);
       supabase.removeChannel(channel);
     };
   }, [fetchActiveMeeting]);
 
-  // 2. Countdown Timer Loop
+  // 2. Waveform Animation Loop (Only animates when deviceState === 'listening')
   useEffect(() => {
     const interval = setInterval(() => {
-      setRemainingSeconds((prev) => Math.max(0, prev - 1));
-      setElapsedSeconds((prev) => prev + 1);
-
-      // Animate waveform bars slightly
-      if (!isMicMuted) {
+      if (deviceState === 'listening' && !isMicMuted) {
         setBarHeights((prev) =>
           prev.map(() => Math.floor(Math.random() * 75) + 20)
         );
@@ -122,7 +144,7 @@ export function LiveMeetingView() {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isMicMuted]);
+  }, [isMicMuted, deviceState]);
 
   // Auto scroll transcript
   useEffect(() => {
@@ -154,22 +176,54 @@ export function LiveMeetingView() {
     setToastMessage('Transkrip parsial disalin ke clipboard!');
   };
 
-  // End Meeting Workflow
+  // End Meeting Workflow (Two-Way Sync: also commands ESP32 to stop & return to IDLE)
   async function handleEndMeeting() {
     setIsEnding(true);
     try {
+      const nowIso = new Date().toISOString();
+      const finalDuration = elapsedMeetingSeconds;
+
+      // 1. Stop & reset timer to 00:00 and command ESP32 to return to IDLE
+      stopAndResetMeetingTimer();
+      await simulateStateChange('idle');
+      await supabase
+        .from('device_status')
+        .update({
+          state: 'idle',
+          active_meeting_id: null,
+          updated_at: nowIso,
+        })
+        .eq('id', 'mochi-01');
+
       if (activeMeeting) {
+        // 2. Call end-meeting & ingest-audio edge functions + update meetings row
+        await supabase.functions.invoke('end-meeting', {
+          body: { meeting_id: activeMeeting.id },
+        });
+        await supabase.functions.invoke('ingest-audio', {
+          body: { meeting_id: activeMeeting.id },
+        });
+
         const { error } = await supabase
           .from('meetings')
           .update({
             status: 'completed',
-            ended_at: new Date().toISOString(),
-            duration_seconds: elapsedSeconds,
+            ended_at: nowIso,
+            duration_seconds: finalDuration,
           })
           .eq('id', activeMeeting.id);
 
         if (error) console.warn('Supabase meeting update error:', error);
       }
+
+      // Close any leftover recording sessions in DB so they never affect future timers
+      await supabase
+        .from('meetings')
+        .update({
+          status: 'completed',
+          ended_at: nowIso,
+        })
+        .eq('status', 'recording');
 
       setToastMessage('Sesi rapat berhasil diakhiri. Mengarahkan ke notulen AI...');
       setShowEndModal(false);
@@ -189,9 +243,8 @@ export function LiveMeetingView() {
     }
   }
 
-  // SVG ring progress calculations
-  const totalDuration = DEFAULT_STANDUP_DURATION_SEC;
-  const progressRatio = Math.max(0, remainingSeconds / totalDuration);
+  // SVG ring progress calculations (fills smoothly every 60 seconds cycle)
+  const progressRatio = (elapsedMeetingSeconds % 60) / 60;
   const circumference = 2 * Math.PI * 108; // r = 108
   const strokeDashoffset = circumference * (1 - progressRatio);
 
@@ -226,29 +279,46 @@ export function LiveMeetingView() {
           </div>
 
           <div className="flex items-center gap-space-sm flex-wrap">
-            {/* Mic Mute Toggle */}
-            <button
-              type="button"
-              onClick={handleToggleMic}
-              className="flex items-center gap-space-xs px-space-md py-2 rounded-xl glass-panel hover:scale-[1.02] text-on-surface transition-all"
-            >
-              <span className={`material-symbols-outlined text-[18px] ${isMicMuted ? 'text-error' : 'text-secondary'}`}>
-                {isMicMuted ? 'mic_off' : 'mic'}
-              </span>
-              <span className="font-body-semibold text-body-semibold">
-                {isMicMuted ? 'Mikrofon Mati' : 'Mikrofon Aktif'}
-              </span>
-            </button>
+            {deviceState === 'idle' ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  await startNewMeetingFromDashboard('Rapat Evaluasi Mingguan Tim');
+                  await fetchActiveMeeting();
+                  setToastMessage('Rapat dimulai! Mochi sedang mendengarkan...');
+                }}
+                className="flex items-center gap-space-xs px-space-md py-2 rounded-xl bg-secondary hover:opacity-90 text-neutral-950 transition-all shadow-sm font-body-semibold cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">play_circle</span>
+                <span>Mulai Rapat</span>
+              </button>
+            ) : (
+              <>
+                {/* Mic Mute Toggle */}
+                <button
+                  type="button"
+                  onClick={handleToggleMic}
+                  className="flex items-center gap-space-xs px-space-md py-2 rounded-xl glass-panel hover:scale-[1.02] text-on-surface transition-all"
+                >
+                  <span className={`material-symbols-outlined text-[18px] ${isMicMuted ? 'text-error' : 'text-secondary'}`}>
+                    {isMicMuted ? 'mic_off' : 'mic'}
+                  </span>
+                  <span className="font-body-semibold text-body-semibold">
+                    {isMicMuted ? 'Mikrofon Mati' : 'Mikrofon Aktif'}
+                  </span>
+                </button>
 
-            {/* End Session Primary CTA */}
-            <button
-              type="button"
-              onClick={() => setShowEndModal(true)}
-              className="flex items-center gap-space-xs px-space-md py-2 rounded-xl bg-error hover:bg-error-container text-on-error transition-all shadow-sm font-body-semibold"
-            >
-              <span className="material-symbols-outlined text-[18px]">stop_circle</span>
-              <span>Selesaikan Rapat</span>
-            </button>
+                {/* End Session Primary CTA */}
+                <button
+                  type="button"
+                  onClick={() => setShowEndModal(true)}
+                  className="flex items-center gap-space-xs px-space-md py-2 rounded-xl bg-error hover:bg-error-container text-on-error transition-all shadow-sm font-body-semibold"
+                >
+                  <span className="material-symbols-outlined text-[18px]">stop_circle</span>
+                  <span>Selesaikan Rapat</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -262,11 +332,11 @@ export function LiveMeetingView() {
                 <div className="flex items-center gap-space-xs">
                   <span className="material-symbols-outlined text-primary text-[18px]">timer</span>
                   <span className="font-label-sm text-label-sm text-on-surface-variant font-semibold">
-                    Pengatur Waktu Rapat
+                    Durasi Rapat Berjalan
                   </span>
                 </div>
                 <span className="px-2.5 py-0.5 rounded-full glass-subtle text-on-surface-variant text-xs font-medium">
-                  Target 15 Menit
+                  Waktu Maju (Live)
                 </span>
               </div>
 
@@ -298,34 +368,18 @@ export function LiveMeetingView() {
 
                 <div className="flex flex-col items-center text-center px-space-md z-10">
                   <span className="text-xs text-on-surface-variant font-medium mb-1">
-                    Sisa Waktu
+                    Lama Rapat
                   </span>
                   <div className="font-display-hero text-[44px] leading-tight text-on-surface font-bold tracking-tight">
-                    {formatTimer(remainingSeconds)}
+                    {formatTimer(elapsedMeetingSeconds)}
                   </div>
                   <div className="mt-2 px-3 py-1 rounded-full glass-panel text-xs font-medium text-secondary">
-                    {isMicMuted ? 'Rekaman Dijeda' : 'Sedang Mencatat...'}
+                    {deviceState === 'idle'
+                      ? 'Menunggu Rapat Dimulai (Idle)'
+                      : isMicMuted
+                        ? 'Rekaman Dijeda (Waktu Tetap Jalan)'
+                        : 'Sedang Mencatat...'}
                   </div>
-                </div>
-              </div>
-
-              {/* Quick Summary Under Timer */}
-              <div className="w-full grid grid-cols-2 gap-space-sm mt-space-md pt-space-sm">
-                <div className="glass-subtle rounded-xl p-space-sm text-center">
-                  <span className="text-xs text-on-surface-variant block">
-                    Waktu Berjalan
-                  </span>
-                  <span className="font-title-md text-title-md text-on-surface font-semibold">
-                    {formatTimer(elapsedSeconds)}
-                  </span>
-                </div>
-                <div className="glass-subtle rounded-xl p-space-sm text-center">
-                  <span className="text-xs text-on-surface-variant block">
-                    Peserta Terdeteksi
-                  </span>
-                  <span className="font-title-md text-title-md text-primary font-semibold">
-                    4 Orang
-                  </span>
                 </div>
               </div>
             </div>
@@ -340,7 +394,11 @@ export function LiveMeetingView() {
                   </h2>
                 </div>
                 <span className="text-xs text-on-surface-variant">
-                  {isMicMuted ? 'Mikrofon Nonaktif' : 'Suara Jernih'}
+                  {deviceState === 'idle'
+                    ? 'Siaga (Idle)'
+                    : isMicMuted
+                      ? 'Mikrofon Nonaktif'
+                      : 'Merekam Aktif (16 kHz)'}
                 </span>
               </div>
 
@@ -409,7 +467,7 @@ export function LiveMeetingView() {
                 ref={transcriptScrollContainerRef}
                 className="p-space-lg flex-1 overflow-y-auto flex flex-col gap-space-md max-h-[460px]"
               >
-                {transcripts.map((item) => (
+                {(liveChunks.length > 0 ? liveChunks : transcripts).map((item) => (
                   <div
                     key={item.id}
                     className="flex flex-col gap-1 glass-subtle p-space-md rounded-xl transition-all hover:scale-[1.005]"
@@ -454,7 +512,7 @@ export function LiveMeetingView() {
       >
         <div className="space-y-4">
           <div className="p-3 rounded-xl bg-surface-container text-xs text-on-surface-variant space-y-1">
-            <p>• Durasi rapat berjalan: <strong className="text-on-surface">{formatTimer(elapsedSeconds)}</strong></p>
+            <p>• Durasi rapat berjalan: <strong className="text-on-surface">{formatTimer(elapsedMeetingSeconds)}</strong></p>
             <p>• Ringkasan, keputusan penting, dan daftar tugas akan langsung tersedia setelah rapat ditutup.</p>
           </div>
 

@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useDevice } from '../context/DeviceContext';
 import demoMeetingsData from '../data/demo-meetings.json';
 import { supabase } from '../lib/supabase';
@@ -7,7 +7,8 @@ import type { MeetingWithCounts } from '../types/database';
 import { MetricCardSkeleton } from '../components/ui/Skeleton';
 
 export function DashboardView() {
-  const { isDemoMode } = useDevice();
+  const navigate = useNavigate();
+  const { isDemoMode, startNewMeetingFromDashboard } = useDevice();
   const [meetings, setMeetings] = useState<MeetingWithCounts[]>([]);
   const [pendingTasksCount, setPendingTasksCount] = useState<number>(0);
   const [totalTasksCount, setTotalTasksCount] = useState<number>(0);
@@ -28,9 +29,9 @@ export function DashboardView() {
     return () => clearTimeout(handler);
   }, [searchQuery]);
 
-  const loadDashboardData = useCallback(async () => {
+  const loadDashboardData = useCallback(async (silent = false) => {
     try {
-      setIsLoading(true);
+      if (!silent) setIsLoading(true);
       setErrorMessage(null);
 
       // 1. Fetch meetings with counts
@@ -113,20 +114,22 @@ export function DashboardView() {
   }, [isDemoMode]);
 
   useEffect(() => {
-    loadDashboardData();
+    loadDashboardData(false);
+    const poll = setInterval(() => loadDashboardData(true), 4000);
 
     // Subscribe to realtime changes on meetings table
     const subscription = supabase
       .channel('public:meetings-dashboard')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'meetings' }, () => {
-        loadDashboardData();
+        loadDashboardData(true);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'action_items' }, () => {
-        loadDashboardData();
+        loadDashboardData(true);
       })
       .subscribe();
 
     return () => {
+      clearInterval(poll);
       supabase.removeChannel(subscription);
     };
   }, [loadDashboardData]);
@@ -234,15 +237,19 @@ export function DashboardView() {
 
             {/* Right Action CTA with Circular Warm Icon */}
             <div className="flex items-center justify-end gap-3">
-              <Link
-                to="/meeting/live"
-                className="glass-panel pl-4 pr-3 py-2 min-h-[44px] rounded-2xl text-on-surface font-body-semibold text-sm hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all flex items-center gap-3 active:scale-95"
+              <button
+                type="button"
+                onClick={async () => {
+                  await startNewMeetingFromDashboard('Rapat Evaluasi Mingguan Tim');
+                  navigate('/meeting/live');
+                }}
+                className="glass-panel pl-4 pr-3 py-2 min-h-[44px] rounded-2xl text-on-surface font-body-semibold text-sm hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all flex items-center gap-3 active:scale-95 cursor-pointer"
               >
                 <span>Mulai Rapat Baru</span>
                 <span className="w-8 h-8 rounded-full bg-amber-500 text-neutral-950 flex items-center justify-center shadow-sm">
                   <span className="material-symbols-outlined text-[18px]">add</span>
                 </span>
-              </Link>
+              </button>
             </div>
           </div>
 
