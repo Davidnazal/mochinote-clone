@@ -33,14 +33,14 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     const savedState = (localStorage.getItem(STORAGE_STATE_KEY) as DeviceState) || 'idle';
     return {
       id: 'mochi-01',
-      is_online: true,
+      is_online: false,
       state: savedState,
       wifi_rssi: -58,
       active_meeting_id: null,
       updated_at: new Date().toISOString(),
     };
   });
-  const [isHeartbeatFresh, setIsHeartbeatFresh] = useState<boolean>(true);
+  const [isHeartbeatFresh, setIsHeartbeatFresh] = useState<boolean>(false);
 
   // Persistent meeting start timestamp in localStorage:
   // - Survives switching menus (Beranda <-> Rapat Berlangsung) AND browser refresh (F5)!

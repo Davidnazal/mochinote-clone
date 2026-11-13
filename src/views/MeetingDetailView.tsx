@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Toast } from '../components/ui/Toast';
-import demoMeetingsData from '../data/demo-meetings.json';
 import { supabase } from '../lib/supabase';
 import type { Meeting, Decision } from '../types/database';
 
@@ -47,32 +46,9 @@ export function MeetingDetailView() {
       if (dError) throw dError;
       setDecisions(dData || []);
     } catch (err: any) {
-      console.warn('Supabase fetch failed, looking up from offline demo dataset:', err.message);
-
-      const mockMeeting = (demoMeetingsData as any[]).find((m: any) => m.id === id) || (demoMeetingsData as any[])[0];
-      if (mockMeeting) {
-        setMeeting({
-          id: mockMeeting.id,
-          title: mockMeeting.title,
-          started_at: mockMeeting.started_at,
-          ended_at: mockMeeting.ended_at,
-          duration_seconds: mockMeeting.duration_seconds,
-          status: mockMeeting.status,
-          summary: mockMeeting.summary,
-          sentiment: mockMeeting.sentiment,
-          urgency: mockMeeting.urgency,
-          transcript: mockMeeting.transcript,
-          created_at: mockMeeting.started_at,
-        });
-
-        const mockDecisions: Decision[] = (mockMeeting.decisions || []).map((content: string, idx: number) => ({
-          id: `dec-${mockMeeting.id}-${idx}`,
-          meeting_id: mockMeeting.id,
-          content,
-          created_at: mockMeeting.started_at,
-        }));
-        setDecisions(mockDecisions);
-      }
+      console.warn('Supabase fetch failed:', err.message);
+      setMeeting(null);
+      setDecisions([]);
     } finally {
       setIsLoading(false);
     }

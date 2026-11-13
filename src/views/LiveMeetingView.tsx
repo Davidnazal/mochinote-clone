@@ -38,36 +38,7 @@ export function LiveMeetingView() {
   ]);
 
   // Dynamic live transcript stream
-  const [transcripts] = useState<TranscriptItem[]>([
-    {
-      id: '1',
-      speaker: 'Andi',
-      role: 'Ketua Tim',
-      time: '00:23',
-      text: 'Pagi semuanya, kita mulai evaluasi mingguan ya. Fokus hari ini memastikan fitur laporan bulanan siap rilis Jumat ini.',
-    },
-    {
-      id: '2',
-      speaker: 'Budi',
-      role: 'Tim Produk',
-      time: '01:05',
-      text: 'Bagian halaman ringkasan dan ekspor laporan ke PDF sudah selesai diuji coba, tinggal merapikan tampilan di layar HP.',
-    },
-    {
-      id: '3',
-      speaker: 'Citra',
-      role: 'Tim Operasional',
-      time: '02:40',
-      text: 'Untuk jadwal sosialisasi ke tim cabang sudah disepakati hari Senin depan pukul 10 pagi.',
-    },
-    {
-      id: '4',
-      speaker: 'Dedi',
-      role: 'Tim Kualitas',
-      time: '04:15',
-      text: 'Semua pengujian utama sudah berjalan lancar. Catatan perbaikan kecil sudah saya masukkan ke daftar tugas.',
-    },
-  ]);
+  const [transcripts] = useState<TranscriptItem[]>([]);
 
   const transcriptScrollContainerRef = useRef<HTMLDivElement>(null);
 
@@ -171,9 +142,14 @@ export function LiveMeetingView() {
 
   // Copy Partial Transcript
   const handleCopyTranscript = () => {
-    const text = transcripts.map((t) => `[${t.time}] ${t.speaker}: ${t.text}`).join('\n');
+    const list = liveChunks.length > 0 ? liveChunks : transcripts;
+    if (list.length === 0) {
+      setToastMessage('Belum ada transkrip untuk disalin.');
+      return;
+    }
+    const text = list.map((t) => `[${t.time}] ${t.speaker}: ${t.text}`).join('\n');
     navigator.clipboard.writeText(text);
-    setToastMessage('Transkrip parsial disalin ke clipboard!');
+    setToastMessage('Transkrip berhasil disalin ke clipboard!');
   };
 
   // End Meeting Workflow (Two-Way Sync: also commands ESP32 to stop & return to IDLE)
@@ -267,13 +243,25 @@ export function LiveMeetingView() {
             <div className="h-4 w-px bg-surface-container-highest hidden sm:block"></div>
             <div className="flex flex-col min-w-0">
               <div className="flex items-center gap-space-xs">
-                <span className="w-2 h-2 rounded-full bg-secondary animate-pulse"></span>
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    deviceState === 'listening'
+                      ? 'bg-secondary animate-pulse'
+                      : deviceState === 'processing'
+                      ? 'bg-amber-400 animate-pulse'
+                      : 'bg-outline/40'
+                  }`}
+                ></span>
                 <span className="text-xs text-secondary font-semibold">
-                  Rapat Sedang Berlangsung
+                  {deviceState === 'listening'
+                    ? 'Rapat Sedang Berlangsung'
+                    : deviceState === 'processing'
+                    ? 'Memproses Notulensi AI'
+                    : 'Perangkat Siaga'}
                 </span>
               </div>
               <h1 className="font-headline-sm text-headline-sm text-on-surface truncate">
-                {activeMeeting ? activeMeeting.title : 'Rapat Evaluasi Mingguan Tim'}
+                {activeMeeting ? activeMeeting.title : (deviceState !== 'idle' ? 'Sesi Rapat Mochi' : 'Ruang Rekaman Rapat')}
               </h1>
             </div>
           </div>
@@ -283,7 +271,7 @@ export function LiveMeetingView() {
               <button
                 type="button"
                 onClick={async () => {
-                  await startNewMeetingFromDashboard('Rapat Evaluasi Mingguan Tim');
+                  await startNewMeetingFromDashboard('Sesi Rapat Mochi');
                   await fetchActiveMeeting();
                   setToastMessage('Rapat dimulai! Mochi sedang mendengarkan...');
                 }}
@@ -467,35 +455,49 @@ export function LiveMeetingView() {
                 ref={transcriptScrollContainerRef}
                 className="p-space-lg flex-1 overflow-y-auto flex flex-col gap-space-md max-h-[460px]"
               >
-                {(liveChunks.length > 0 ? liveChunks : transcripts).map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-col gap-1 glass-subtle p-space-md rounded-xl transition-all hover:scale-[1.005]"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-space-xs">
-                        <span className="px-2 py-0.5 rounded bg-primary/15 text-primary text-xs font-semibold">
-                          {item.speaker}
-                        </span>
-                        <span className="font-label-sm text-label-sm text-outline">{item.role}</span>
-                      </div>
-                      <span className="text-xs text-on-surface-variant">
-                        {item.time}
-                      </span>
-                    </div>
-                    <p className="font-body-md text-body-md text-on-surface mt-1 leading-relaxed">
-                      {item.text}
+                {(liveChunks.length > 0 ? liveChunks : transcripts).length === 0 ? (
+                  <div className="flex flex-col items-center justify-center p-8 text-center text-on-surface-variant/70 gap-2 my-auto">
+                    <span className="material-symbols-outlined text-4xl opacity-40">graphic_eq</span>
+                    <p className="font-semibold text-sm text-on-surface">Belum ada transkrip audio</p>
+                    <p className="text-xs max-w-xs text-on-surface-variant">
+                      {deviceState === 'listening'
+                        ? 'Mochi sedang mendengarkan percakapan. Teks transkrip akan muncul otomatis saat audio diproses.'
+                        : 'Mulai rapat untuk mengaktifkan perekaman dan transkripsi langsung.'}
                     </p>
                   </div>
-                ))}
+                ) : (
+                  (liveChunks.length > 0 ? liveChunks : transcripts).map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex flex-col gap-1 glass-subtle p-space-md rounded-xl transition-all hover:scale-[1.005]"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-space-xs">
+                          <span className="px-2 py-0.5 rounded bg-primary/15 text-primary text-xs font-semibold">
+                            {item.speaker}
+                          </span>
+                          <span className="font-label-sm text-label-sm text-outline">{item.role}</span>
+                        </div>
+                        <span className="text-xs text-on-surface-variant">
+                          {item.time}
+                        </span>
+                      </div>
+                      <p className="font-body-md text-body-md text-on-surface mt-1 leading-relaxed">
+                        {item.text}
+                      </p>
+                    </div>
+                  ))
+                )}
 
                 {/* Live stream indicator */}
-                <div className="p-space-md rounded-xl glass-subtle border border-dashed border-primary/40 flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-secondary animate-ping"></span>
-                  <span className="text-sm text-primary font-medium">
-                    Mendengarkan percakapan rapat...
-                  </span>
-                </div>
+                {deviceState === 'listening' && (
+                  <div className="p-space-md rounded-xl glass-subtle border border-dashed border-primary/40 flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-secondary animate-ping"></span>
+                    <span className="text-sm text-primary font-medium">
+                      Mendengarkan percakapan rapat...
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
           </div>

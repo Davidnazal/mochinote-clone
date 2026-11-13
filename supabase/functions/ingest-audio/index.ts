@@ -66,8 +66,7 @@ Deno.serve(async (req: Request) => {
 
     // Default fallback transcript if none generated
     if (!transcript.trim()) {
-      transcript =
-        "[00:05] Budi: Sesi standup dimulai. Progres sinkronisasi hardware ESP32 dan dashboard berjalan lancar.\n[00:30] Siti: Semua endpoint Edge Function berhasil diverifikasi.\n[01:10] Andi: UI responsif dan antislop standar terpenuhi 100%.";
+      transcript = "";
     }
 
     // If this is a 30-second live chunk (is_chunk === true), append transcript & keep recording!
@@ -101,18 +100,13 @@ Deno.serve(async (req: Request) => {
     }
 
     let parsedResult = {
-      summary:
-        "Rapat standup mendiskusikan integrasi sistem end-to-end antara ESP32-S3, Edge Functions, dan antarmuka Warm Minimalism. Seluruh arsitektur real-time dan ekstraksi AI berjalan optimal.",
-      sentiment: "Produktif",
+      summary: transcript.trim()
+        ? "Ringkasan rapat sedang diproses atau belum tersedia."
+        : "Tidak ada suara percakapan yang terdeteksi pada sesi rapat ini.",
+      sentiment: "Netral",
       urgency: "Normal",
-      decisions: [
-        "Menyetujui format notulen otomatis dengan standar ekspor Markdown dan PDF",
-        "Menetapkan toleransi heartbeat offline perangkat maksimal 30 detik",
-      ],
-      action_items: [
-        { task: "Uji performa audio visualizer pada jaringan WiFi", assignee: "Andi" },
-        { task: "Dokumentasikan Acceptance Criteria untuk demonstrasi sidang", assignee: "Siti" },
-      ],
+      decisions: [] as string[],
+      action_items: [] as { task: string; assignee: string }[],
     };
 
     // 2. Call Groq LLaMA 3 for Structured Summarization if API key available

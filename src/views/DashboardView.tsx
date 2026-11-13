@@ -1,14 +1,13 @@
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useDevice } from '../context/DeviceContext';
-import demoMeetingsData from '../data/demo-meetings.json';
 import { supabase } from '../lib/supabase';
 import type { MeetingWithCounts } from '../types/database';
 import { MetricCardSkeleton } from '../components/ui/Skeleton';
 
 export function DashboardView() {
   const navigate = useNavigate();
-  const { isDemoMode, startNewMeetingFromDashboard } = useDevice();
+  const { startNewMeetingFromDashboard } = useDevice();
   const [meetings, setMeetings] = useState<MeetingWithCounts[]>([]);
   const [pendingTasksCount, setPendingTasksCount] = useState<number>(0);
   const [totalTasksCount, setTotalTasksCount] = useState<number>(0);
@@ -74,44 +73,15 @@ export function DashboardView() {
       setTotalTasksCount(totalItems);
       setPendingTasksCount(pendingItems);
     } catch (err: any) {
-      console.warn('Supabase fetch failed, falling back to static dataset:', err.message);
-
-      // Offline / Demo Fallback
-      const transformed: MeetingWithCounts[] = (demoMeetingsData as any[]).map((m: any) => {
-        const relatedTasks = m.action_items || [];
-        const relatedDecisions = m.decisions || [];
-        const completed = relatedTasks.filter((t: any) => t.is_completed).length;
-
-        return {
-          id: m.id,
-          title: m.title,
-          started_at: m.started_at,
-          ended_at: m.ended_at,
-          duration_seconds: m.duration_seconds,
-          status: m.status,
-          summary: m.summary,
-          sentiment: m.sentiment,
-          urgency: m.urgency,
-          transcript: m.transcript,
-          created_at: m.started_at,
-          task_count: relatedTasks.length,
-          completed_task_count: completed,
-          decision_count: relatedDecisions.length,
-        };
-      });
-
-      setMeetings(transformed);
-      const allTasks = (demoMeetingsData as any[]).flatMap((m: any) => m.action_items || []);
-      setTotalTasksCount(allTasks.length);
-      setPendingTasksCount(allTasks.filter((a: any) => !a.is_completed).length);
-
-      if (!isDemoMode) {
-        setErrorMessage('Jaringan offline / data remote tidak terjangkau. Menampilkan dataset lokal.');
-      }
+      console.warn('Supabase fetch failed:', err.message);
+      setMeetings([]);
+      setTotalTasksCount(0);
+      setPendingTasksCount(0);
+      setErrorMessage('Tidak dapat terhubung ke remote database.');
     } finally {
       setIsLoading(false);
     }
-  }, [isDemoMode]);
+  }, []);
 
   useEffect(() => {
     loadDashboardData(false);
@@ -462,12 +432,20 @@ export function DashboardView() {
                   Memuat daftar riwayat rapat...
                 </div>
               ) : filteredMeetings.length === 0 ? (
-                <div className="py-12 text-center text-on-surface-variant">
-                  <span className="material-symbols-outlined text-[42px] text-outline mb-2">
-                    event_busy
-                  </span>
-                  <p className="font-headline-sm text-on-surface font-semibold">Tidak ada rapat ditemukan</p>
-                  <p className="font-body-md text-xs mt-1">Coba sesuaikan kata kunci pencarian atau filter yang dipilih.</p>
+                <div className="py-16 text-center text-on-surface-variant flex flex-col items-center justify-center">
+                  <div className="w-14 h-14 rounded-2xl glass-subtle flex items-center justify-center mb-3">
+                    <span className="material-symbols-outlined text-[32px] text-outline">
+                      {meetings.length === 0 ? 'mic_none' : 'event_busy'}
+                    </span>
+                  </div>
+                  <p className="font-headline-sm text-on-surface font-semibold text-base sm:text-lg">
+                    {meetings.length === 0 ? 'Belum Ada Riwayat Rapat' : 'Tidak ada rapat ditemukan'}
+                  </p>
+                  <p className="font-body-md text-xs sm:text-sm text-on-surface-variant mt-1 max-w-md">
+                    {meetings.length === 0
+                      ? 'Mulai rapat baru melalui perangkat Mochi IoT atau gunakan tombol "Mulai Rapat Baru" untuk merekam rapat pertama Anda.'
+                      : 'Coba sesuaikan kata kunci pencarian atau filter yang dipilih.'}
+                  </p>
                 </div>
               ) : (
                 filteredMeetings.map((m, index) => {
