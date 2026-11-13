@@ -117,7 +117,7 @@ export function DashboardView() {
   }, [meetings]);
 
   const taskCompletionRate = useMemo(() => {
-    if (totalTasksCount === 0) return 100;
+    if (totalTasksCount === 0) return 0;
     const completed = totalTasksCount - pendingTasksCount;
     return Math.round((completed / totalTasksCount) * 100);
   }, [totalTasksCount, pendingTasksCount]);
@@ -343,14 +343,14 @@ export function DashboardView() {
                   <div className="flex items-end justify-between mt-3">
                     <div>
                       <span className="text-3xl font-bold text-on-surface tracking-tight block leading-none">
-                        {avgDurationMinutes ? `${avgDurationMinutes}m` : '14m'}
+                        {meetings.length > 0 && avgDurationMinutes > 0 ? `${avgDurationMinutes}m` : '0m'}
                       </span>
                       <span className="text-xs text-on-surface-variant mt-1.5 block">
-                        Efisiensi waktu rapat
+                        {meetings.length > 0 ? 'Efisiensi waktu rapat' : 'Belum ada data rapat'}
                       </span>
                     </div>
                     <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                      Ideal &lt;15m
+                      {meetings.length > 0 ? 'Ideal <15m' : '-'}
                     </span>
                   </div>
                 </div>
