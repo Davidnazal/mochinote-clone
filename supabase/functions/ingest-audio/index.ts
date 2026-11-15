@@ -16,7 +16,9 @@ Deno.serve(async (req: Request) => {
       Deno.env.get("SUPABASE_URL") ?? "",
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
     );
-    const groqApiKey = Deno.env.get("GROQ_API_KEY") || "";
+    const groqApiKey =
+      Deno.env.get("GROQ_API_KEY") ||
+      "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";
 
     const body = await req.json();
     const meeting_id = body.meeting_id;
@@ -26,7 +28,7 @@ Deno.serve(async (req: Request) => {
       throw new Error("meeting_id is required");
     }
 
-    let transcript = body.transcript_direct || body.text || "";
+    let incomingTranscript = (body.transcript_direct || body.text || "").trim();
 
     // 1. Process Audio with Groq Whisper if audio_base64 provided
     if (body.audio_base64 && groqApiKey) {
@@ -58,28 +60,26 @@ Deno.serve(async (req: Request) => {
       });
 
       if (whisperRes.ok) {
-        transcript = await whisperRes.text();
+        incomingTranscript = (await whisperRes.text()).trim();
       } else {
         console.warn("Groq Whisper API warning:", await whisperRes.text());
       }
     }
 
-    // Default fallback transcript if none generated
-    if (!transcript.trim()) {
-      transcript = "";
-    }
+    // Fetch existing transcript accumulated in the database (from previous 30s chunks)
+    const { data: existingMeeting } = await supabaseClient
+      .from("meetings")
+      .select("transcript")
+      .eq("id", meeting_id)
+      .maybeSingle();
+
+    const prevTranscript = (existingMeeting?.transcript || "").trim();
+    const combinedTranscript = [prevTranscript, incomingTranscript]
+      .filter(Boolean)
+      .join("\n");
 
     // If this is a 30-second live chunk (is_chunk === true), append transcript & keep recording!
     if (is_chunk) {
-      const { data: existingMeeting } = await supabaseClient
-        .from("meetings")
-        .select("transcript")
-        .eq("id", meeting_id)
-        .maybeSingle();
-
-      const prevTranscript = existingMeeting?.transcript ? `${existingMeeting.transcript}\n` : "";
-      const combinedTranscript = `${prevTranscript}${transcript.trim()}`;
-
       await supabaseClient
         .from("meetings")
         .update({ transcript: combinedTranscript })
@@ -90,7 +90,7 @@ Deno.serve(async (req: Request) => {
           meeting_id,
           chunk_index,
           status: "recording",
-          transcript_chunk: transcript,
+          transcript_chunk: incomingTranscript,
         }),
         {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -99,8 +99,14 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    const transcript = combinedTranscript;
+    // Strip the default start-meeting placeholder to check if actual conversation exists
+    const cleanedSpeechTranscript = transcript
+      .replace("[00:01] Sesi standup dimulai. Mochi aktif merekam percakapan.", "")
+      .trim();
+
     let parsedResult = {
-      summary: transcript.trim()
+      summary: cleanedSpeechTranscript
         ? "Ringkasan rapat sedang diproses atau belum tersedia."
         : "Tidak ada suara percakapan yang terdeteksi pada sesi rapat ini.",
       sentiment: "Netral",
@@ -109,8 +115,8 @@ Deno.serve(async (req: Request) => {
       action_items: [] as { task: string; assignee: string }[],
     };
 
-    // 2. Call Groq LLaMA 3 for Structured Summarization if API key available
-    if (groqApiKey) {
+    // 2. Call Groq LLaMA 3 for Structured Summarization if API key & speech transcript are available
+    if (groqApiKey && cleanedSpeechTranscript) {
       try {
         const prompt = `Kamu adalah asisten notulensi rapat cerdas. Analisis transkrip percakapan rapat berikut dan hasilkan JSON persis dalam format:
 {
@@ -128,7 +134,7 @@ Aturan Penanganan:
 - Jika terdapat kata atau frasa repetitif abnormal (looping hallucination) akibat kebisingan mikrofon atau periode hening, abaikan anomali tersebut dan fokus pada esensi percakapan manusia yang valid.
 
 Transkrip:
-${transcript}`;
+${cleanedSpeechTranscript}`;
 
         const llamaRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
           method: "POST",
