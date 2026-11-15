@@ -4,6 +4,8 @@ import { useDevice } from '../context/DeviceContext';
 import { supabase } from '../lib/supabase';
 import type { MeetingWithCounts } from '../types/database';
 import { MetricCardSkeleton } from '../components/ui/Skeleton';
+import { AudioUploadModal } from '../components/ui/AudioUploadModal';
+import { Toast } from '../components/ui/Toast';
 
 export function DashboardView() {
   const navigate = useNavigate();
@@ -13,6 +15,8 @@ export function DashboardView() {
   const [totalTasksCount, setTotalTasksCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState<boolean>(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -185,12 +189,11 @@ export function DashboardView() {
 
   return (
     <div className="flex flex-col w-full pb-16">
+      <Toast message={toastMessage} onClose={() => setToastMessage(null)} />
+
       <div className="w-full px-margin md:px-margin-lg lg:px-gutter-lg py-space-lg max-w-[1520px] mx-auto">
-        {/* Outer Frosted Glass Board Shell (matching the reference glass frame) */}
         <div className="glass-shell rounded-[28px] p-4 sm:p-6 lg:p-8 flex flex-col gap-6">
-          {/* Top Search Bar & Primary Action Row (like the reference top bar) */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-            {/* Full-width Frosted Search Bar */}
             <div className="relative flex-1 max-w-2xl">
               <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-outline text-[20px]">
                 search
@@ -201,12 +204,22 @@ export function DashboardView() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari judul rapat, topik diskusi, atau ringkasan..."
                 aria-label="Cari riwayat rapat"
-                className="w-full glass-panel pl-12 pr-4 py-3 rounded-2xl text-on-surface font-body-md text-sm placeholder:text-outline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all"
+                className="w-full glass-panel pl-12 pr-4 py-3 min-h-[44px] rounded-2xl text-on-surface font-body-md text-sm placeholder:text-outline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all"
               />
             </div>
 
-            {/* Right Action CTA with Circular Warm Icon */}
-            <div className="flex items-center justify-end gap-3">
+            <div className="flex flex-wrap items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setIsUploadModalOpen(true)}
+                className="glass-panel px-4 py-2 min-h-[44px] rounded-2xl text-on-surface font-body-semibold text-sm hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all flex items-center gap-2.5 active:scale-95 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px] text-primary">
+                  upload_file
+                </span>
+                <span>Unggah Audio</span>
+              </button>
+
               <button
                 type="button"
                 onClick={async () => {
@@ -534,6 +547,17 @@ export function DashboardView() {
           </div>
         </div>
       </div>
+
+      <AudioUploadModal
+        isOpen={isUploadModalOpen}
+        onClose={() => setIsUploadModalOpen(false)}
+        onSuccess={(createdMeetingId) => {
+          setIsUploadModalOpen(false);
+          setToastMessage('Konversi audio selesai! Mengarahkan ke catatan rapat...');
+          loadDashboardData(true);
+          navigate(`/meeting/${createdMeetingId}`);
+        }}
+      />
     </div>
   );
 }

@@ -16,14 +16,17 @@ Deno.serve(async (req: Request) => {
       Deno.env.get("SUPABASE_URL") ?? "",
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
     );
-    const groqApiKey =
-      Deno.env.get("GROQ_API_KEY") ||
-      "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";
+    const groqApiKey = Deno.env.get("GROQ_API_KEY") || "";
 
     const body = await req.json();
     const meeting_id = body.meeting_id;
     const is_chunk = Boolean(body.is_chunk);
     const chunk_index = body.chunk_index || 1;
+    const skip_device_reset = Boolean(body.skip_device_reset);
+    const duration_seconds =
+      typeof body.duration_seconds === "number" && body.duration_seconds > 0
+        ? Math.round(body.duration_seconds)
+        : undefined;
     if (!meeting_id) {
       throw new Error("meeting_id is required");
     }
@@ -38,9 +41,12 @@ Deno.serve(async (req: Request) => {
         bytes[i] = binaryString.charCodeAt(i);
       }
 
+      const mimeType = body.audio_mime_type || "audio/wav";
+      const fileName = body.audio_filename || "audio.wav";
+
       const formData = new FormData();
-      const audioBlob = new Blob([bytes], { type: "audio/wav" });
-      formData.append("file", audioBlob, "audio.wav");
+      const audioBlob = new Blob([bytes], { type: mimeType });
+      formData.append("file", audioBlob, fileName);
       formData.append("model", "whisper-large-v3");
       formData.append("language", "id");
       formData.append("response_format", "text");
@@ -163,16 +169,21 @@ ${cleanedSpeechTranscript}`;
 
     // 3. Update Database in Supabase
     // Update meeting row
+    const meetingUpdatePayload: Record<string, unknown> = {
+      summary: parsedResult.summary,
+      sentiment: parsedResult.sentiment || "Produktif",
+      urgency: parsedResult.urgency || "Normal",
+      transcript,
+      status: "completed",
+      ended_at: new Date().toISOString(),
+    };
+    if (duration_seconds !== undefined) {
+      meetingUpdatePayload.duration_seconds = duration_seconds;
+    }
+
     const { error: mError } = await supabaseClient
       .from("meetings")
-      .update({
-        summary: parsedResult.summary,
-        sentiment: parsedResult.sentiment || "Produktif",
-        urgency: parsedResult.urgency || "Normal",
-        transcript,
-        status: "completed",
-        ended_at: new Date().toISOString(),
-      })
+      .update(meetingUpdatePayload)
       .eq("id", meeting_id);
 
     if (mError) throw mError;
@@ -197,15 +208,17 @@ ${cleanedSpeechTranscript}`;
       await supabaseClient.from("action_items").insert(actionRows);
     }
 
-    // Reset device state to idle
-    await supabaseClient
-      .from("device_status")
-      .update({
-        state: "idle",
-        active_meeting_id: null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", "mochi-01");
+    // Reset device state to idle only for hardware / live sessions
+    if (!skip_device_reset) {
+      await supabaseClient
+        .from("device_status")
+        .update({
+          state: "idle",
+          active_meeting_id: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", "mochi-01");
+    }
 
     return new Response(
       JSON.stringify({
