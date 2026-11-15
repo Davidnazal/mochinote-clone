@@ -13,7 +13,7 @@ interface AudioUploadModalProps {
 }
 
 const ACCEPTED_AUDIO_EXTENSIONS = '.mp3,.wav,.m4a,.ogg,.webm,.flac,.aac';
-const MAX_FILE_SIZE_BYTES = 100 * 1024 * 1024; // 100 MB in-memory limit
+const MAX_FILE_SIZE_BYTES = 100 * 1024 * 1024;
 
 export function AudioUploadModal({ isOpen, onClose, onSuccess }: AudioUploadModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -55,11 +55,11 @@ export function AudioUploadModal({ isOpen, onClose, onSuccess }: AudioUploadModa
   };
 
   const formatDuration = (seconds: number | null): string => {
-    if (!seconds || seconds <= 0) return 'Durasi otomatis saat diproses';
+    if (!seconds || seconds <= 0) return 'Durasi dihitung otomatis';
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
-    if (mins === 0) return `${secs} detik`;
-    return `${mins} menit ${secs > 0 ? `${secs} detik` : ''}`.trim();
+    if (mins === 0) return `${secs} dtk`;
+    return `${mins} mnt ${secs > 0 ? `${secs} dtk` : ''}`.trim();
   };
 
   const handleSelectFile = async (file: File | undefined | null) => {
@@ -70,12 +70,12 @@ export function AudioUploadModal({ isOpen, onClose, onSuccess }: AudioUploadModa
     const hasAudioExt = /\.(mp3|wav|m4a|ogg|webm|flac|aac)$/i.test(file.name);
 
     if (!isAudioMime && !hasAudioExt) {
-      setErrorMessage('Format berkas belum didukung. Pilih berkas audio berformat MP3, WAV, M4A, OGG, WEBM, atau FLAC.');
+      setErrorMessage('Format file belum didukung. Pilih file MP3, WAV, M4A, OGG, WEBM, atau FLAC.');
       return;
     }
 
     if (file.size > MAX_FILE_SIZE_BYTES) {
-      setErrorMessage('Ukuran berkas melebihi batas 100 MB. Gunakan berkas audio di bawah 100 MB.');
+      setErrorMessage('Ukuran file melebihi 100 MB. Gunakan file audio di bawah 100 MB.');
       return;
     }
 
@@ -118,7 +118,7 @@ export function AudioUploadModal({ isOpen, onClose, onSuccess }: AudioUploadModa
     } catch (err: any) {
       setIsProcessing(false);
       setProgress(null);
-      setErrorMessage(err?.message || 'Terjadi kendala saat mengonversi berkas audio. Silakan coba lagi.');
+      setErrorMessage(err?.message || 'Gagal memproses file audio. Silakan coba lagi.');
     }
   };
 
@@ -126,8 +126,8 @@ export function AudioUploadModal({ isOpen, onClose, onSuccess }: AudioUploadModa
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      title="Unggah & Konversi Rekaman Audio"
-      description="Berkas audio diproses langsung di memori menjadi transkrip dan ringkasan rapat tanpa disimpan ke ruang penyimpanan."
+      title="Unggah Rekaman Rapat"
+      description="Buat transkrip, ringkasan, dan daftar tugas dari rekaman suara Anda."
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         {/* Title Input */}
@@ -144,7 +144,7 @@ export function AudioUploadModal({ isOpen, onClose, onSuccess }: AudioUploadModa
             value={meetingTitle}
             onChange={(e) => setMeetingTitle(e.target.value)}
             disabled={isProcessing}
-            placeholder="Contoh: Evaluasi Proyek Mingguan Tim"
+            placeholder="Contoh: Evaluasi Mingguan Tim"
             className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl glass-subtle border border-black/10 dark:border-white/10 text-on-surface text-sm placeholder:text-outline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
           />
         </div>
@@ -155,7 +155,7 @@ export function AudioUploadModal({ isOpen, onClose, onSuccess }: AudioUploadModa
             htmlFor={fileInputId}
             className="text-xs font-semibold text-on-surface-variant uppercase tracking-wider"
           >
-            Berkas Rekaman Suara
+            File Audio
           </label>
 
           <input
@@ -196,10 +196,10 @@ export function AudioUploadModal({ isOpen, onClose, onSuccess }: AudioUploadModa
               </div>
               <div className="space-y-0.5">
                 <p className="text-sm font-semibold text-on-surface">
-                  Klik untuk memilih berkas audio atau tarik ke area ini
+                  Pilih file audio atau tarik ke sini
                 </p>
                 <p className="text-xs text-on-surface-variant">
-                  Mendukung MP3, WAV, M4A, OGG, WEBM, atau FLAC (otomatis dihapus setelah konversi)
+                  MP3, WAV, M4A, atau OGG (maks. 100 MB)
                 </p>
               </div>
             </div>
@@ -227,7 +227,7 @@ export function AudioUploadModal({ isOpen, onClose, onSuccess }: AudioUploadModa
                     setDetectedDurationSec(null);
                     if (fileInputRef.current) fileInputRef.current.value = '';
                   }}
-                  aria-label="Hapus berkas terpilih"
+                  aria-label="Hapus file terpilih"
                   className="min-h-[44px] min-w-[44px] rounded-xl text-on-surface-variant hover:text-error hover:bg-error/10 flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors"
                 >
                   <span className="material-symbols-outlined text-[20px]">delete</span>
@@ -237,15 +237,13 @@ export function AudioUploadModal({ isOpen, onClose, onSuccess }: AudioUploadModa
           )}
         </div>
 
-        {/* Zero-Storage Efficiency Info */}
-        <div className="rounded-xl glass-subtle px-3.5 py-2.5 border border-black/[0.06] dark:border-white/[0.08] flex items-start gap-2.5 text-xs text-on-surface-variant">
-          <span className="material-symbols-outlined text-[18px] text-emerald-600 dark:text-emerald-400 flex-shrink-0 mt-0.5">
+        {/* Short Human Note */}
+        <p className="text-xs text-on-surface-variant flex items-center gap-1.5 px-1">
+          <span className="material-symbols-outlined text-[16px] text-emerald-600 dark:text-emerald-400 flex-shrink-0">
             check_circle
           </span>
-          <span>
-            Mode Hemat Penyimpanan Aktif: Berkas suara hanya dibaca sementara di RAM untuk diubah menjadi teks, lalu langsung dibersihkan (0 byte audio disimpan di database).
-          </span>
-        </div>
+          <span>File audio langsung dihapus otomatis begitu catatan rapat selesai dibuat.</span>
+        </p>
 
         {/* Progress State */}
         {isProcessing && progress && (
@@ -301,7 +299,7 @@ export function AudioUploadModal({ isOpen, onClose, onSuccess }: AudioUploadModa
             <span className="material-symbols-outlined text-[18px]">
               {isProcessing ? 'hourglass_top' : 'transcribe'}
             </span>
-            <span>{isProcessing ? 'Memproses Audio...' : 'Konversi ke Notulen'}</span>
+            <span>{isProcessing ? 'Sedang Memproses...' : 'Buat Catatan Rapat'}</span>
           </button>
         </div>
       </form>

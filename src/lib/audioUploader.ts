@@ -9,11 +9,33 @@ export interface UploadProgressState {
 }
 
 const TARGET_SAMPLE_RATE = 16000;
-const CHUNK_DURATION_SEC = 60;
-const CHUNK_OVERLAP_SEC = 1;
+// Match Whisper's native 30-second Mel spectrogram window & 2-second boundary overlap
+const CHUNK_DURATION_SEC = 30;
+const CHUNK_OVERLAP_SEC = 2;
+
+function normalizePcmChunk(samples: Float32Array): Float32Array {
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const abs = Math.abs(samples[i]);
+    if (abs > peak) peak = abs;
+  }
+
+  // Only normalize if signal is above noise floor and below target 0.85 peak
+  if (peak < 0.005 || peak >= 0.85) {
+    return samples;
+  }
+
+  const gain = Math.min(5.0, 0.85 / peak);
+  const out = new Float32Array(samples.length);
+  for (let i = 0; i < samples.length; i++) {
+    out[i] = Math.max(-1, Math.min(1, samples[i] * gain));
+  }
+  return out;
+}
 
 function encodeWav16BitMonoBase64(samples: Float32Array, sampleRate: number): string {
-  const numSamples = samples.length;
+  const normalized = normalizePcmChunk(samples);
+  const numSamples = normalized.length;
   const dataByteLength = numSamples * 2;
   const buffer = new ArrayBuffer(44 + dataByteLength);
   const view = new DataView(buffer);
@@ -41,7 +63,7 @@ function encodeWav16BitMonoBase64(samples: Float32Array, sampleRate: number): st
 
   let offset = 44;
   for (let i = 0; i < numSamples; i++) {
-    const s = Math.max(-1, Math.min(1, samples[i]));
+    const s = Math.max(-1, Math.min(1, normalized[i]));
     view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
     offset += 2;
   }
@@ -106,8 +128,8 @@ export async function processAndConvertUploadedAudio(
   try {
     onProgress({
       stage: 'decoding',
-      message: 'Membaca dan menstandarkan audio ke 16 kHz di memori...',
-      percent: 10,
+      message: 'Menyiapkan audio...',
+      percent: 8,
     });
 
     const rawBuffer = await file.arrayBuffer();
@@ -131,10 +153,9 @@ export async function processAndConvertUploadedAudio(
       const rendered = await offlineCtx.startRendering();
       resampledPcm = rendered.getChannelData(0);
     } catch {
-      // Fallback for containers the browser cannot decode directly (only up to 4 MB raw)
       if (file.size > 4 * 1024 * 1024) {
         throw new Error(
-          'Format audio ini tidak dapat didekode langsung oleh browser dan ukurannya melebihi 4 MB. Gunakan format WAV, MP3, M4A, atau OGG.'
+          'Format audio ini tidak dapat dibaca langsung dan ukurannya melebihi 4 MB. Gunakan file MP3, WAV, M4A, atau OGG.'
         );
       }
       const fallbackDuration = await inspectAudioDurationSeconds(file);
@@ -157,7 +178,7 @@ export async function processAndConvertUploadedAudio(
       .single();
 
     if (createError || !meetingRow?.id) {
-      throw new Error(createError?.message || 'Gagal menyiapkan catatan rapat baru di database.');
+      throw new Error(createError?.message || 'Gagal membuat catatan rapat baru.');
     }
 
     const meetingId: string = meetingRow.id;
@@ -166,7 +187,7 @@ export async function processAndConvertUploadedAudio(
     if (!resampledPcm) {
       onProgress({
         stage: 'transcribing',
-        message: 'Mengonversi suara ke teks dan menyusun ringkasan rapat...',
+        message: 'Mencatat percakapan dan menyusun ringkasan...',
         percent: 55,
         currentChunk: 1,
         totalChunks: 1,
@@ -186,12 +207,12 @@ export async function processAndConvertUploadedAudio(
       });
 
       if (fnError) {
-        throw new Error(fnError.message || 'Gagal memproses file audio di server AI.');
+        throw new Error(fnError.message || 'Gagal memproses file audio.');
       }
 
       onProgress({
         stage: 'done',
-        message: 'Konversi selesai. File audio telah dibersihkan dari memori.',
+        message: 'Selesai!',
         percent: 100,
       });
 
@@ -220,10 +241,10 @@ export async function processAndConvertUploadedAudio(
       const wavBase64 = encodeWav16BitMonoBase64(slicePcm, TARGET_SAMPLE_RATE);
 
       if (!isLastChunk) {
-        const progressPercent = Math.round(20 + (i / totalChunks) * 55);
+        const progressPercent = Math.round(12 + (chunkNumber / totalChunks) * 72);
         onProgress({
           stage: 'transcribing',
-          message: `Mengonversi suara ke teks (Bagian ${chunkNumber} dari ${totalChunks})...`,
+          message: `Mencatat percakapan (Bagian ${chunkNumber}/${totalChunks})...`,
           percent: progressPercent,
           currentChunk: chunkNumber,
           totalChunks,
@@ -247,11 +268,8 @@ export async function processAndConvertUploadedAudio(
       } else {
         onProgress({
           stage: 'summarizing',
-          message:
-            totalChunks > 1
-              ? `Menyelesaikan bagian ${chunkNumber}/${totalChunks} dan menyusun ringkasan rapat...`
-              : 'Mengonversi suara ke teks dan menyusun ringkasan rapat...',
-          percent: 82,
+          message: 'Menyusun ringkasan dan daftar tugas...',
+          percent: 90,
           currentChunk: chunkNumber,
           totalChunks,
         });
@@ -275,13 +293,12 @@ export async function processAndConvertUploadedAudio(
       }
     }
 
-    // Explicitly zero and drop the PCM buffer in RAM as soon as conversion finishes
     resampledPcm.fill(0);
     resampledPcm = null;
 
     onProgress({
       stage: 'done',
-      message: 'Konversi selesai. File audio telah dihapus dari memori.',
+      message: 'Selesai!',
       percent: 100,
       currentChunk: totalChunks,
       totalChunks,
@@ -294,7 +311,7 @@ export async function processAndConvertUploadedAudio(
         .from('meetings')
         .update({
           status: 'cancelled',
-          summary: 'Proses konversi file audio terhenti sebelum selesai.',
+          summary: 'Pemrosesan file audio terhenti sebelum selesai.',
           ended_at: new Date().toISOString(),
         })
         .eq('id', createdMeetingId);

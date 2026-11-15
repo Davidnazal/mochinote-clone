@@ -6,6 +6,56 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+const YOUTUBE_HALLUCINATION_REGEX =
+  /^(terima kasih telah menonton!?|terima kasih sudah menonton!?|subtitle oleh.*|subtitles by.*|rino jaya\.?)$/i;
+
+function cleanWhisperSegments(whisperPayload: any): string {
+  if (typeof whisperPayload === "string") {
+    return whisperPayload
+      .replace(/Terima kasih telah menonton!?/gi, "")
+      .replace(/(?:\s*Terima kasih\.){2,}\s*$/gi, "")
+      .trim();
+  }
+
+  if (Array.isArray(whisperPayload?.segments) && whisperPayload.segments.length > 0) {
+    const validTexts: string[] = [];
+    for (const seg of whisperPayload.segments) {
+      const segText = String(seg?.text || "").trim();
+      if (!segText) continue;
+
+      const noSpeechProb = Number(seg?.no_speech_prob ?? 0);
+      if (YOUTUBE_HALLUCINATION_REGEX.test(segText)) {
+        continue;
+      }
+      // Filter isolated "Terima kasih." when Whisper is uncertain (no_speech_prob > 0.45)
+      if (/^terima kasih\.?$/i.test(segText) && noSpeechProb > 0.45) {
+        continue;
+      }
+      validTexts.push(segText);
+    }
+    return validTexts
+      .join(" ")
+      .replace(/Terima kasih telah menonton!?/gi, "")
+      .replace(/(?:\s*Terima kasih\.){2,}\s*$/gi, "")
+      .trim();
+  }
+
+  return String(whisperPayload?.text || "")
+    .replace(/Terima kasih telah menonton!?/gi, "")
+    .replace(/(?:\s*Terima kasih\.){2,}\s*$/gi, "")
+    .trim();
+}
+
+function buildSummarizerInput(fullText: string, maxChars = 15000): string {
+  if (fullText.length <= maxChars) return fullText;
+  const partLen = Math.floor(maxChars / 3);
+  const startPart = fullText.slice(0, partLen);
+  const midStart = Math.floor(fullText.length / 2) - Math.floor(partLen / 2);
+  const midPart = fullText.slice(midStart, midStart + partLen);
+  const endPart = fullText.slice(fullText.length - partLen);
+  return `${startPart}\n...\n${midPart}\n...\n${endPart}`;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -33,7 +83,7 @@ Deno.serve(async (req: Request) => {
 
     let incomingTranscript = (body.transcript_direct || body.text || "").trim();
 
-    // 1. Process Audio with Groq Whisper if audio_base64 provided
+    // 1. Process Audio with Groq Whisper-Large-V3-Turbo if audio_base64 provided
     if (body.audio_base64 && groqApiKey) {
       const binaryString = atob(body.audio_base64);
       const bytes = new Uint8Array(binaryString.length);
@@ -47,14 +97,13 @@ Deno.serve(async (req: Request) => {
       const formData = new FormData();
       const audioBlob = new Blob([bytes], { type: mimeType });
       formData.append("file", audioBlob, fileName);
-      formData.append("model", "whisper-large-v3");
+      formData.append("model", "whisper-large-v3-turbo");
       formData.append("language", "id");
-      formData.append("response_format", "text");
-      // Parameter optimasi berdasarkan rekomendasi jurnal Fathony et al. (ELKOM 2025):
+      formData.append("response_format", "verbose_json");
       formData.append("temperature", "0");
       formData.append(
         "prompt",
-        "Transkrip percakapan rapat, daily standup, notulensi proyek teknologi, IoT, dan koordinasi tim dalam Bahasa Indonesia formal maupun kasual."
+        "Percakapan rapat, diskusi tim, dan obrolan dalam Bahasa Indonesia."
       );
 
       const whisperRes = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
@@ -66,7 +115,13 @@ Deno.serve(async (req: Request) => {
       });
 
       if (whisperRes.ok) {
-        incomingTranscript = (await whisperRes.text()).trim();
+        const contentType = whisperRes.headers.get("content-type") || "";
+        if (contentType.includes("application/json")) {
+          const whisperJson = await whisperRes.json();
+          incomingTranscript = cleanWhisperSegments(whisperJson);
+        } else {
+          incomingTranscript = cleanWhisperSegments(await whisperRes.text());
+        }
       } else {
         console.warn("Groq Whisper API warning:", await whisperRes.text());
       }
@@ -106,7 +161,6 @@ Deno.serve(async (req: Request) => {
     }
 
     const transcript = combinedTranscript;
-    // Strip the default start-meeting placeholder to check if actual conversation exists
     const cleanedSpeechTranscript = transcript
       .replace("[00:01] Sesi standup dimulai. Mochi aktif merekam percakapan.", "")
       .trim();
@@ -121,54 +175,58 @@ Deno.serve(async (req: Request) => {
       action_items: [] as { task: string; assignee: string }[],
     };
 
-    // 2. Call Groq LLaMA 3 for Structured Summarization if API key & speech transcript are available
+    // 2. Call Groq LLM for Structured Summarization if API key & speech transcript are available
     if (groqApiKey && cleanedSpeechTranscript) {
-      try {
-        const prompt = `Kamu adalah asisten notulensi rapat cerdas. Analisis transkrip percakapan rapat berikut dan hasilkan JSON persis dalam format:
+      const condensedForPrompt = buildSummarizerInput(cleanedSpeechTranscript, 15000);
+      const prompt = `Kamu adalah asisten notulensi rapat cerdas. Analisis transkrip percakapan berikut dan hasilkan JSON persis dalam format:
 {
   "summary": "ringkasan eksekutif 2-3 paragraf dalam Bahasa Indonesia",
   "sentiment": "Produktif",
   "urgency": "Normal",
-  "decisions": ["keputusan 1", "keputusan 2"],
+  "decisions": ["poin kesepakatan atau kesimpulan penting 1", "poin 2"],
   "action_items": [
-    { "task": "deskripsi tugas", "assignee": "nama orang" }
+    { "task": "deskripsi tindak lanjut", "assignee": "nama orang atau Tim" }
   ]
 }
 
 Aturan Penanganan:
 - Analisis transkrip secara objektif.
-- Jika terdapat kata atau frasa repetitif abnormal (looping hallucination) akibat kebisingan mikrofon atau periode hening, abaikan anomali tersebut dan fokus pada esensi percakapan manusia yang valid.
+- Abaikan kata repetitif akibat kebisingan mikrofon dan fokus pada esensi pembicaraan.
 
 Transkrip:
-${cleanedSpeechTranscript}`;
+${condensedForPrompt}`;
 
-        const llamaRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${groqApiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            model: "llama-3.3-70b-versatile",
-            messages: [{ role: "user", content: prompt }],
-            response_format: { type: "json_object" },
-          }),
-        });
+      const modelsToTry = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"];
+      for (const modelName of modelsToTry) {
+        try {
+          const llamaRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${groqApiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              model: modelName,
+              messages: [{ role: "user", content: prompt }],
+              response_format: { type: "json_object" },
+            }),
+          });
 
-        if (llamaRes.ok) {
-          const llamaJson = await llamaRes.json();
-          const content = llamaJson.choices?.[0]?.message?.content;
-          if (content) {
-            parsedResult = JSON.parse(content);
+          if (llamaRes.ok) {
+            const llamaJson = await llamaRes.json();
+            const content = llamaJson.choices?.[0]?.message?.content;
+            if (content) {
+              parsedResult = JSON.parse(content);
+              break;
+            }
           }
+        } catch (e) {
+          console.warn(`Groq LLaMA (${modelName}) fallback warning:`, e);
         }
-      } catch (e) {
-        console.warn("Groq LLaMA parsing fallback to default template:", e);
       }
     }
 
     // 3. Update Database in Supabase
-    // Update meeting row
     const meetingUpdatePayload: Record<string, unknown> = {
       summary: parsedResult.summary,
       sentiment: parsedResult.sentiment || "Produktif",
@@ -188,7 +246,6 @@ ${cleanedSpeechTranscript}`;
 
     if (mError) throw mError;
 
-    // Insert Decisions
     if (parsedResult.decisions && parsedResult.decisions.length > 0) {
       const decisionRows = parsedResult.decisions.map((d: string) => ({
         meeting_id,
@@ -197,7 +254,6 @@ ${cleanedSpeechTranscript}`;
       await supabaseClient.from("decisions").insert(decisionRows);
     }
 
-    // Insert Action Items
     if (parsedResult.action_items && parsedResult.action_items.length > 0) {
       const actionRows = parsedResult.action_items.map((a: any) => ({
         meeting_id,
@@ -208,7 +264,6 @@ ${cleanedSpeechTranscript}`;
       await supabaseClient.from("action_items").insert(actionRows);
     }
 
-    // Reset device state to idle only for hardware / live sessions
     if (!skip_device_reset) {
       await supabaseClient
         .from("device_status")
