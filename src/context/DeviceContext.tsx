@@ -128,8 +128,27 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
           (data.state === 'listening' || data.state === 'muted') &&
           !localStorage.getItem(STORAGE_START_KEY)
         ) {
-          // Only start from 00:00 if there is no active timer saved yet
-          resetMeetingTimer();
+          if (data.active_meeting_id) {
+            const { data: activeM } = await supabase
+              .from('meetings')
+              .select('started_at')
+              .eq('id', data.active_meeting_id)
+              .maybeSingle();
+            if (activeM?.started_at) {
+              const startMs = new Date(activeM.started_at).getTime();
+              if (!isNaN(startMs) && startMs > 0) {
+                localStorage.setItem(STORAGE_START_KEY, String(startMs));
+                setMeetingStartMs(startMs);
+                setElapsedMeetingSeconds(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
+              } else {
+                resetMeetingTimer();
+              }
+            } else {
+              resetMeetingTimer();
+            }
+          } else {
+            resetMeetingTimer();
+          }
         }
         setDeviceStatus(data);
         const age = Math.abs(Date.now() - new Date(data.updated_at).getTime());
@@ -163,7 +182,8 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
           const updated = payload.new as DeviceStatus;
           if (updated) {
             setDeviceStatus(updated);
-            setIsHeartbeatFresh(true);
+            const age = Math.abs(Date.now() - new Date(updated.updated_at).getTime());
+            setIsHeartbeatFresh(age <= 35000);
           }
         }
       )
@@ -203,9 +223,9 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
 
     let createdMeetingId: string | null = null;
     try {
-      // 1. Try Edge Function start-meeting first
+      // 1. Try Edge Function start-meeting first (pass source: 'web' so it never fakes ESP32 heartbeat)
       const { data: fnData, error: fnErr } = await supabase.functions.invoke('start-meeting', {
-        body: { title },
+        body: { title, source: 'web' },
       });
 
       if (!fnErr && fnData?.meeting_id) {
@@ -227,15 +247,18 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      // 2. Ensure device_status is set to 'listening' so ESP32 immediately reacts
+      // 2. Ensure device_status is set to 'listening' so ESP32 immediately reacts without faking is_online
+      const updatePayload: Record<string, unknown> = {
+        state: 'listening',
+        active_meeting_id: createdMeetingId,
+      };
+      if (isDemoMode) {
+        updatePayload.is_online = true;
+        updatePayload.updated_at = nowIso;
+      }
       await supabase
         .from('device_status')
-        .update({
-          state: 'listening',
-          is_online: true,
-          active_meeting_id: createdMeetingId,
-          updated_at: nowIso,
-        })
+        .update(updatePayload)
         .eq('id', 'mochi-01');
     } catch (err) {
       console.warn('startNewMeetingFromDashboard fallback:', err);
@@ -246,15 +269,17 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
         ? {
             ...prev,
             state: 'listening',
-            is_online: true,
+            is_online: isDemoMode ? true : prev.is_online,
             active_meeting_id: createdMeetingId ?? prev.active_meeting_id,
-            updated_at: nowIso,
+            updated_at: isDemoMode ? nowIso : prev.updated_at,
           }
         : null
     );
-    setIsHeartbeatFresh(true);
+    if (isDemoMode) {
+      setIsHeartbeatFresh(true);
+    }
     return createdMeetingId;
-  }, [resetMeetingTimer]);
+  }, [resetMeetingTimer, isDemoMode]);
 
   // Simulation helpers for Demo Mode & Acceptance Criteria Testing
   async function simulateStateChange(newState: DeviceState) {
@@ -275,19 +300,27 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     }
     setDeviceStatus((prev) =>
       prev
-        ? { ...prev, state: newState, is_online: true, updated_at: nowIso }
+        ? {
+            ...prev,
+            state: newState,
+            is_online: isDemoMode ? true : prev.is_online,
+            updated_at: isDemoMode ? nowIso : prev.updated_at,
+          }
         : null
     );
-    setIsHeartbeatFresh(true);
+    if (isDemoMode) {
+      setIsHeartbeatFresh(true);
+    }
 
     try {
+      const updatePayload: Record<string, unknown> = { state: newState };
+      if (isDemoMode) {
+        updatePayload.is_online = true;
+        updatePayload.updated_at = nowIso;
+      }
       await supabase
         .from('device_status')
-        .update({
-          state: newState,
-          is_online: true,
-          updated_at: nowIso,
-        })
+        .update(updatePayload)
         .eq('id', 'mochi-01');
     } catch (err) {
       console.warn('Simulation DB update fallback:', err);

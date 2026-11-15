@@ -1,6 +1,5 @@
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useDevice } from '../context/DeviceContext';
 import { supabase } from '../lib/supabase';
 import type { MeetingWithCounts } from '../types/database';
 import { MetricCardSkeleton } from '../components/ui/Skeleton';
@@ -9,7 +8,6 @@ import { Toast } from '../components/ui/Toast';
 
 export function DashboardView() {
   const navigate = useNavigate();
-  const { startNewMeetingFromDashboard } = useDevice();
   const [meetings, setMeetings] = useState<MeetingWithCounts[]>([]);
   const [pendingTasksCount, setPendingTasksCount] = useState<number>(0);
   const [totalTasksCount, setTotalTasksCount] = useState<number>(0);
@@ -222,10 +220,7 @@ export function DashboardView() {
 
               <button
                 type="button"
-                onClick={async () => {
-                  await startNewMeetingFromDashboard('Rapat Evaluasi Mingguan Tim');
-                  navigate('/meeting/live');
-                }}
+                onClick={() => navigate('/meeting/live')}
                 className="glass-panel pl-4 pr-3 py-2 min-h-[44px] rounded-2xl text-on-surface font-body-semibold text-sm hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all flex items-center gap-3 active:scale-95 cursor-pointer"
               >
                 <span>Mulai Rapat Baru</span>

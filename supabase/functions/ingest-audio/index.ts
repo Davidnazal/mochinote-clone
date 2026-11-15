@@ -69,14 +69,52 @@ Deno.serve(async (req: Request) => {
     const groqApiKey = Deno.env.get("GROQ_API_KEY") || "";
 
     const body = await req.json();
-    const meeting_id = body.meeting_id;
+    let meeting_id = body.meeting_id;
     const is_chunk = Boolean(body.is_chunk);
     const chunk_index = body.chunk_index || 1;
     const skip_device_reset = Boolean(body.skip_device_reset);
-    const duration_seconds =
+    let duration_seconds =
       typeof body.duration_seconds === "number" && body.duration_seconds > 0
         ? Math.round(body.duration_seconds)
         : undefined;
+
+    // Auto-resolve meeting_id for standalone ESP32 operation if not explicitly provided
+    if (!meeting_id || meeting_id === "mochi-01") {
+      const { data: devRow } = await supabaseClient
+        .from("device_status")
+        .select("active_meeting_id")
+        .eq("id", "mochi-01")
+        .maybeSingle();
+
+      if (devRow?.active_meeting_id) {
+        meeting_id = devRow.active_meeting_id;
+      } else {
+        const { data: recRow } = await supabaseClient
+          .from("meetings")
+          .select("id")
+          .eq("status", "recording")
+          .order("started_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (recRow?.id) {
+          meeting_id = recRow.id;
+        } else {
+          const { data: createdRow } = await supabaseClient
+            .from("meetings")
+            .insert({
+              title: "Rekaman Alat Mochi",
+              status: "recording",
+              started_at: new Date().toISOString(),
+              transcript: "",
+            })
+            .select("id")
+            .single();
+          meeting_id = createdRow?.id;
+        }
+      }
+    }
+
     if (!meeting_id) {
       throw new Error("meeting_id is required");
     }
@@ -127,12 +165,25 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // Fetch existing transcript accumulated in the database (from previous 30s chunks)
+    // Fetch existing transcript and started_at accumulated in the database
     const { data: existingMeeting } = await supabaseClient
       .from("meetings")
-      .select("transcript")
+      .select("transcript, started_at, duration_seconds")
       .eq("id", meeting_id)
       .maybeSingle();
+
+    if (
+      duration_seconds === undefined &&
+      (!existingMeeting?.duration_seconds || existingMeeting.duration_seconds === 0) &&
+      existingMeeting?.started_at
+    ) {
+      const elapsedSec = Math.floor(
+        (Date.now() - new Date(existingMeeting.started_at).getTime()) / 1000
+      );
+      if (elapsedSec > 0) {
+        duration_seconds = elapsedSec;
+      }
+    }
 
     const prevTranscript = (existingMeeting?.transcript || "").trim();
     const combinedTranscript = [prevTranscript, incomingTranscript]
