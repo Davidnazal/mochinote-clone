@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Modal } from '../components/ui/Modal';
 import { Toast } from '../components/ui/Toast';
 import { supabase } from '../lib/supabase';
-import type { Meeting, Decision } from '../types/database';
+import type { Meeting, Decision, ActionItem } from '../types/database';
 
 export function MeetingDetailView() {
   const { id } = useParams<{ id: string }>();
@@ -11,6 +11,7 @@ export function MeetingDetailView() {
 
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [decisions, setDecisions] = useState<Decision[]>([]);
+  const [actionItems, setActionItems] = useState<ActionItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [transcriptExpanded, setTranscriptExpanded] = useState<boolean>(false);
   const [shareDropdownOpen, setShareDropdownOpen] = useState<boolean>(false);
@@ -49,10 +50,20 @@ export function MeetingDetailView() {
 
       if (dError) throw dError;
       setDecisions(dData || []);
+
+      const { data: aData, error: aError } = await supabase
+        .from('action_items')
+        .select('*')
+        .eq('meeting_id', id)
+        .order('created_at', { ascending: true });
+
+      if (aError) throw aError;
+      setActionItems(aData || []);
     } catch (err: any) {
       console.warn('Supabase fetch failed:', err.message);
       setMeeting(null);
       setDecisions([]);
+      setActionItems([]);
     } finally {
       setIsLoading(false);
     }
@@ -72,6 +83,11 @@ export function MeetingDetailView() {
       )
       .on(
         'postgres_changes',
+        { event: '*', schema: 'public', table: 'action_items', filter: `meeting_id=eq.${id}` },
+        () => fetchMeetingDetail()
+      )
+      .on(
+        'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'meetings', filter: `id=eq.${id}` },
         () => fetchMeetingDetail()
       )
@@ -81,6 +97,31 @@ export function MeetingDetailView() {
       supabase.removeChannel(channel);
     };
   }, [id, fetchMeetingDetail]);
+
+  async function handleToggleTask(item: ActionItem) {
+    const nextCompleted = !item.is_completed;
+    setActionItems((prev) =>
+      prev.map((a) => (a.id === item.id ? { ...a, is_completed: nextCompleted } : a))
+    );
+
+    const { error } = await supabase
+      .from('action_items')
+      .update({ is_completed: nextCompleted })
+      .eq('id', item.id);
+
+    if (error) {
+      setActionItems((prev) =>
+        prev.map((a) => (a.id === item.id ? { ...a, is_completed: item.is_completed } : a))
+      );
+      showToast('Gagal memperbarui status tugas.', 'error');
+      return;
+    }
+
+    showToast(
+      nextCompleted ? 'Tugas ditandai selesai.' : 'Tugas dikembalikan ke daftar tunggu.',
+      'info'
+    );
+  }
 
   // Export functions
   function handleCopyClipboard() {
@@ -98,6 +139,15 @@ export function MeetingDetailView() {
     } else {
       decisions.forEach((d) => {
         text += `- ${d.content}\n`;
+      });
+    }
+
+    text += `\n## Tugas Tindak Lanjut:\n`;
+    if (actionItems.length === 0) {
+      text += `- Tidak ada tugas tindak lanjut.\n`;
+    } else {
+      actionItems.forEach((a) => {
+        text += `- [${a.is_completed ? 'x' : ' '}] ${a.task} (${a.assignee})\n`;
       });
     }
 
@@ -126,7 +176,10 @@ urgency: "${meeting.urgency || 'Normal'}"
 ${meeting.summary || 'Tidak ada ringkasan.'}
 
 ## Keputusan Penting
-${decisions.map((d) => `* [x] ${d.content}`).join('\n') || '* Tidak ada keputusan tercatat.'}
+${decisions.map((d) => `* ${d.content}`).join('\n') || '* Tidak ada keputusan tercatat.'}
+
+## Tugas Tindak Lanjut
+${actionItems.map((a) => `* [${a.is_completed ? 'x' : ' '}] ${a.task} (${a.assignee})`).join('\n') || '* Tidak ada tugas tindak lanjut.'}
 
 ## Transkrip Lengkap
 \`\`\`
@@ -373,8 +426,9 @@ ${meeting.transcript || 'Transkrip tidak tersedia.'}
               </article>
             </div>
 
-            {/* Right Column: Key Decisions Card (5 Cols) */}
+            {/* Right Column: Key Decisions & Action Items Cards (5 Cols) */}
             <div className="lg:col-span-5 flex flex-col gap-5">
+              {/* Key Decisions Card */}
               <article className="p-6 rounded-[24px] glass-card flex flex-col gap-4">
                 <div className="flex items-center justify-between pb-2 border-b border-black/[0.05] dark:border-white/[0.06]">
                   <span className="text-xs uppercase tracking-wider text-on-surface-variant/90 font-semibold">
@@ -401,6 +455,73 @@ ${meeting.transcript || 'Transkrip tidak tersedia.'}
                           {d.content}
                         </p>
                       </div>
+                    ))
+                  )}
+                </div>
+              </article>
+
+              {/* Action Items / Tugas Tindak Lanjut Card */}
+              <article className="p-6 rounded-[24px] glass-card flex flex-col gap-4">
+                <div className="flex items-center justify-between pb-2 border-b border-black/[0.05] dark:border-white/[0.06]">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs uppercase tracking-wider text-on-surface-variant/90 font-semibold">
+                      TUGAS TINDAK LANJUT ({actionItems.filter((a) => a.is_completed).length}/{actionItems.length})
+                    </span>
+                  </div>
+                  <div className="w-7 h-7 rounded-full bg-amber-500 text-neutral-950 flex items-center justify-center shadow-sm">
+                    <span className="material-symbols-outlined text-[16px]">task_alt</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.06]">
+                  {actionItems.length === 0 ? (
+                    <p className="text-sm text-on-surface-variant italic py-2">
+                      Tidak ada tugas tindak lanjut untuk rapat ini.
+                    </p>
+                  ) : (
+                    actionItems.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleToggleTask(item)}
+                        className="w-full py-3.5 px-2.5 min-h-[48px] flex items-start gap-3 text-left hover:bg-white/40 dark:hover:bg-white/[0.04] rounded-xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary group"
+                      >
+                        <span
+                          className={`material-symbols-outlined text-[20px] flex-shrink-0 mt-0.5 transition-colors ${
+                            item.is_completed
+                              ? 'text-emerald-500'
+                              : 'text-outline group-hover:text-primary'
+                          }`}
+                        >
+                          {item.is_completed ? 'check_box' : 'check_box_outline_blank'}
+                        </span>
+
+                        <div className="flex-1 min-w-0 flex flex-col gap-1">
+                          <span
+                            className={`text-sm leading-snug transition-colors ${
+                              item.is_completed
+                                ? 'line-through text-on-surface-variant'
+                                : 'font-body-semibold text-on-surface'
+                            }`}
+                          >
+                            {item.task}
+                          </span>
+
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md glass-subtle text-[11px] font-medium text-on-surface-variant">
+                              <span className="material-symbols-outlined text-[13px] text-primary">
+                                person
+                              </span>
+                              <span>{item.assignee || 'Tim'}</span>
+                            </span>
+                            {item.is_completed && (
+                              <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                Selesai
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </button>
                     ))
                   )}
                 </div>

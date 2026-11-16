@@ -543,15 +543,35 @@ export function DashboardView() {
                         </span>
                       </div>
 
-                      {/* Col 4: Decisions Pill, Delete & Detail Link */}
+                      {/* Col 4: Decisions Pill, Tasks Pill, Delete & Detail Link */}
                       <div className="lg:col-span-2 flex items-center justify-between lg:justify-end gap-2.5">
-                        <span
-                          className="inline-flex items-center gap-1 text-xs text-on-surface-variant"
-                          title="Jumlah Keputusan Penting"
-                        >
-                          <span className="material-symbols-outlined text-[15px] text-primary">gavel</span>
-                          <span>{m.decision_count}</span>
-                        </span>
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className="inline-flex items-center gap-1 text-xs text-on-surface-variant"
+                            title="Jumlah Keputusan Penting"
+                          >
+                            <span className="material-symbols-outlined text-[15px] text-primary">gavel</span>
+                            <span>{m.decision_count}</span>
+                          </span>
+
+                          <span
+                            className="inline-flex items-center gap-1 text-xs text-on-surface-variant"
+                            title="Tugas Tindak Lanjut Selesai"
+                          >
+                            <span
+                              className={`material-symbols-outlined text-[15px] ${
+                                m.task_count > 0 && m.completed_task_count === m.task_count
+                                  ? 'text-emerald-500'
+                                  : 'text-amber-500'
+                              }`}
+                            >
+                              task_alt
+                            </span>
+                            <span>
+                              {m.completed_task_count}/{m.task_count}
+                            </span>
+                          </span>
+                        </div>
 
                         <div className="flex items-center gap-2">
                           <Link
