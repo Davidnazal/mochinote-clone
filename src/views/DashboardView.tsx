@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import type { MeetingWithCounts } from '../types/database';
 import { MetricCardSkeleton } from '../components/ui/Skeleton';
 import { AudioUploadModal } from '../components/ui/AudioUploadModal';
+import { Modal } from '../components/ui/Modal';
 import { Toast } from '../components/ui/Toast';
 
 export function DashboardView() {
@@ -14,6 +15,8 @@ export function DashboardView() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState<boolean>(false);
+  const [meetingToDelete, setMeetingToDelete] = useState<MeetingWithCounts | null>(null);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Search & Filter state
@@ -184,6 +187,30 @@ export function DashboardView() {
       minute: '2-digit',
     }) + ' WIB';
   };
+
+  async function handleConfirmDelete() {
+    if (!meetingToDelete) return;
+    setIsDeleting(true);
+    try {
+      const targetId = meetingToDelete.id;
+      const { error } = await supabase
+        .from('meetings')
+        .delete()
+        .eq('id', targetId);
+
+      if (error) throw error;
+
+      setMeetings((prev) => prev.filter((m) => m.id !== targetId));
+      setMeetingToDelete(null);
+      setToastMessage('Catatan rapat dan transkrip berhasil dihapus.');
+      loadDashboardData(true);
+    } catch (err) {
+      console.error('Failed to delete meeting:', err);
+      setToastMessage('Gagal menghapus catatan rapat.');
+    } finally {
+      setIsDeleting(false);
+    }
+  }
 
   return (
     <div className="flex flex-col w-full pb-16">
@@ -516,8 +543,8 @@ export function DashboardView() {
                         </span>
                       </div>
 
-                      {/* Col 4: Decisions Pill & Detail Link */}
-                      <div className="lg:col-span-2 flex items-center justify-between lg:justify-end gap-3">
+                      {/* Col 4: Decisions Pill, Delete & Detail Link */}
+                      <div className="lg:col-span-2 flex items-center justify-between lg:justify-end gap-2.5">
                         <span
                           className="inline-flex items-center gap-1 text-xs text-on-surface-variant"
                           title="Jumlah Keputusan Penting"
@@ -526,13 +553,25 @@ export function DashboardView() {
                           <span>{m.decision_count}</span>
                         </span>
 
-                        <Link
-                          to={`/meeting/${m.id}`}
-                          className="px-3.5 py-2 min-h-[40px] rounded-xl glass-panel text-xs font-semibold text-on-surface hover:text-primary hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all inline-flex items-center gap-1 shadow-sm"
-                        >
-                          <span>Buka</span>
-                          <span className="material-symbols-outlined text-[15px]">chevron_right</span>
-                        </Link>
+                        <div className="flex items-center gap-2">
+                          <Link
+                            to={`/meeting/${m.id}`}
+                            className="px-3.5 py-2 min-h-[40px] rounded-xl glass-panel text-xs font-semibold text-on-surface hover:text-primary hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all inline-flex items-center gap-1 shadow-sm"
+                          >
+                            <span>Buka</span>
+                            <span className="material-symbols-outlined text-[15px]">chevron_right</span>
+                          </Link>
+
+                          <button
+                            type="button"
+                            onClick={() => setMeetingToDelete(m)}
+                            aria-label={`Hapus ${m.title}`}
+                            title="Hapus hasil transkrip dan rapat"
+                            className="w-10 h-10 min-h-[40px] min-w-[40px] rounded-xl glass-subtle text-on-surface-variant hover:text-error hover:bg-error/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error transition-all inline-flex items-center justify-center cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">delete</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
@@ -542,6 +581,48 @@ export function DashboardView() {
           </div>
         </div>
       </div>
+
+      <Modal
+        isOpen={Boolean(meetingToDelete)}
+        onClose={() => !isDeleting && setMeetingToDelete(null)}
+        title="Hapus Catatan Rapat?"
+        description="Transkrip, ringkasan, keputusan penting, dan tugas dari rapat ini akan dihapus permanen."
+      >
+        <div className="space-y-4">
+          {meetingToDelete && (
+            <div className="p-3.5 rounded-xl bg-surface-container text-xs text-on-surface-variant space-y-1">
+              <p className="font-semibold text-sm text-on-surface truncate">
+                {meetingToDelete.title}
+              </p>
+              <p>
+                Waktu: {formatDate(meetingToDelete.started_at)} • {formatTime(meetingToDelete.started_at)}
+              </p>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => setMeetingToDelete(null)}
+              disabled={isDeleting}
+              className="px-4 py-2.5 min-h-[44px] rounded-xl bg-surface-container-high text-on-surface font-body-semibold text-sm hover:bg-surface-bright cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmDelete}
+              disabled={isDeleting}
+              className="px-4 py-2.5 min-h-[44px] rounded-xl bg-error text-on-error font-body-semibold text-sm hover:bg-error-container shadow-sm flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error disabled:opacity-50"
+            >
+              <span className="material-symbols-outlined text-[18px]">
+                {isDeleting ? 'progress_activity' : 'delete'}
+              </span>
+              <span>{isDeleting ? 'Menghapus...' : 'Ya, Hapus'}</span>
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <AudioUploadModal
         isOpen={isUploadModalOpen}

@@ -1,17 +1,21 @@
 import { useEffect, useState, useCallback } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import { Modal } from '../components/ui/Modal';
 import { Toast } from '../components/ui/Toast';
 import { supabase } from '../lib/supabase';
 import type { Meeting, Decision } from '../types/database';
 
 export function MeetingDetailView() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
 
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [decisions, setDecisions] = useState<Decision[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [transcriptExpanded, setTranscriptExpanded] = useState<boolean>(false);
   const [shareDropdownOpen, setShareDropdownOpen] = useState<boolean>(false);
+  const [showDeleteModal, setShowDeleteModal] = useState<boolean>(false);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
   // Toast State
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -164,6 +168,27 @@ ${meeting.transcript || 'Transkrip tidak tersedia.'}
     setShareDropdownOpen(false);
   }
 
+  async function handleDeleteMeeting() {
+    if (!meeting) return;
+    setIsDeleting(true);
+    try {
+      const { error } = await supabase
+        .from('meetings')
+        .delete()
+        .eq('id', meeting.id);
+
+      if (error) throw error;
+
+      setShowDeleteModal(false);
+      navigate('/');
+    } catch (err) {
+      console.error('Failed to delete meeting:', err);
+      showToast('Gagal menghapus catatan rapat.', 'error');
+    } finally {
+      setIsDeleting(false);
+    }
+  }
+
   if (isLoading) {
     return (
       <div className="max-w-7xl mx-auto px-gutter-lg py-space-xl text-center font-body-md text-on-surface-variant">
@@ -272,11 +297,21 @@ ${meeting.transcript || 'Transkrip tidak tersedia.'}
                 <button
                   type="button"
                   onClick={handlePrintPdf}
-                  className="flex items-center gap-space-xs px-space-sm py-2 min-h-[40px] rounded-xl hover:bg-white/40 dark:hover:bg-white/5 text-on-surface-variant hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all font-body-semibold text-body-semibold"
+                  className="flex items-center gap-space-xs px-space-sm py-2 min-h-[40px] rounded-xl hover:bg-white/40 dark:hover:bg-white/5 text-on-surface-variant hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all font-body-semibold text-body-semibold cursor-pointer"
                   title="Cetak laporan PDF"
                 >
                   <span className="material-symbols-outlined text-outline text-[18px]">print</span>
                   <span className="hidden sm:inline">Cetak PDF</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteModal(true)}
+                  className="flex items-center gap-space-xs px-space-sm py-2 min-h-[40px] rounded-xl hover:bg-error/10 text-on-surface-variant hover:text-error focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error transition-all font-body-semibold text-body-semibold cursor-pointer"
+                  title="Hapus hasil transkrip dan rapat"
+                >
+                  <span className="material-symbols-outlined text-[18px]">delete</span>
+                  <span className="hidden sm:inline">Hapus</span>
                 </button>
 
                 <div className="h-4 w-[1px] bg-surface-container-highest mx-0.5"></div>
@@ -426,6 +461,46 @@ ${meeting.transcript || 'Transkrip tidak tersedia.'}
           </section>
         </div>
       </div>
+
+      <Modal
+        isOpen={showDeleteModal}
+        onClose={() => !isDeleting && setShowDeleteModal(false)}
+        title="Hapus Catatan Rapat?"
+        description="Transkrip, ringkasan, keputusan penting, dan tugas dari rapat ini akan dihapus permanen."
+      >
+        <div className="space-y-4">
+          <div className="p-3.5 rounded-xl bg-surface-container text-xs text-on-surface-variant space-y-1">
+            <p className="font-semibold text-sm text-on-surface truncate">
+              {meeting.title}
+            </p>
+            <p>
+              Durasi: {durationMin} menit
+            </p>
+          </div>
+
+          <div className="flex justify-end gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => setShowDeleteModal(false)}
+              disabled={isDeleting}
+              className="px-4 py-2.5 min-h-[44px] rounded-xl bg-surface-container-high text-on-surface font-body-semibold text-sm hover:bg-surface-bright cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={handleDeleteMeeting}
+              disabled={isDeleting}
+              className="px-4 py-2.5 min-h-[44px] rounded-xl bg-error text-on-error font-body-semibold text-sm hover:bg-error-container shadow-sm flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error disabled:opacity-50"
+            >
+              <span className="material-symbols-outlined text-[18px]">
+                {isDeleting ? 'progress_activity' : 'delete'}
+              </span>
+              <span>{isDeleting ? 'Menghapus...' : 'Ya, Hapus'}</span>
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

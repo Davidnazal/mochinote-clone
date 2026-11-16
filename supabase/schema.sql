@@ -82,10 +82,13 @@ CREATE POLICY "Allow public update on device_status" ON public.device_status FOR
 CREATE POLICY "Allow public read on meetings" ON public.meetings FOR SELECT USING (true);
 CREATE POLICY "Allow public insert on meetings" ON public.meetings FOR INSERT WITH CHECK (true);
 CREATE POLICY "Allow public update on meetings" ON public.meetings FOR UPDATE USING (true) WITH CHECK (true);
+CREATE POLICY "Allow public delete on meetings" ON public.meetings FOR DELETE USING (true);
 
 CREATE POLICY "Allow public read on decisions" ON public.decisions FOR SELECT USING (true);
 CREATE POLICY "Allow public insert on decisions" ON public.decisions FOR INSERT WITH CHECK (true);
+CREATE POLICY "Allow public delete on decisions" ON public.decisions FOR DELETE USING (true);
 
 CREATE POLICY "Allow public read on action_items" ON public.action_items FOR SELECT USING (true);
 CREATE POLICY "Allow public insert on action_items" ON public.action_items FOR INSERT WITH CHECK (true);
 CREATE POLICY "Allow public update on action_items" ON public.action_items FOR UPDATE USING (true) WITH CHECK (true);
+CREATE POLICY "Allow public delete on action_items" ON public.action_items FOR DELETE USING (true);
