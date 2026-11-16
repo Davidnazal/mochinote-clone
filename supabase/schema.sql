@@ -77,7 +77,12 @@ ALTER TABLE public.decisions ENABLE ROW LEVEL SECURITY;
 
 -- 9. RLS Policies
 CREATE POLICY "Allow public read on device_status" ON public.device_status FOR SELECT USING (true);
+CREATE POLICY "Allow public insert on device_status" ON public.device_status FOR INSERT WITH CHECK (true);
 CREATE POLICY "Allow public update on device_status" ON public.device_status FOR UPDATE USING (true) WITH CHECK (true);
+
+INSERT INTO public.device_status (id, is_online, state, wifi_rssi, updated_at)
+VALUES ('mochi-01', false, 'idle', -65, NOW())
+ON CONFLICT (id) DO NOTHING;
 
 CREATE POLICY "Allow public read on meetings" ON public.meetings FOR SELECT USING (true);
 CREATE POLICY "Allow public insert on meetings" ON public.meetings FOR INSERT WITH CHECK (true);

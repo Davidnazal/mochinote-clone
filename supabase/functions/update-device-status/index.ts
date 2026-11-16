@@ -85,14 +85,14 @@ Deno.serve(async (req: Request) => {
 
     const { error } = await supabaseClient
       .from("device_status")
-      .update({
+      .upsert({
+        id: "mochi-01",
         state,
         wifi_rssi,
         active_meeting_id: activeMeetingId,
         is_online: true,
         updated_at: nowIso,
-      })
-      .eq("id", "mochi-01");
+      });
 
     if (error) throw error;
 
