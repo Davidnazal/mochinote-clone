@@ -17,6 +17,7 @@ export function MeetingDetailView() {
   const [shareDropdownOpen, setShareDropdownOpen] = useState<boolean>(false);
   const [showDeleteModal, setShowDeleteModal] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
+  const [isRegenerating, setIsRegenerating] = useState<boolean>(false);
 
   // Toast State
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -121,6 +122,31 @@ export function MeetingDetailView() {
       nextCompleted ? 'Tugas ditandai selesai.' : 'Tugas dikembalikan ke daftar tunggu.',
       'info'
     );
+  }
+
+  async function handleRegenerateSummary() {
+    if (!meeting || !meeting.transcript) {
+      showToast('Transkrip belum tersedia untuk diringkas ulang.', 'error');
+      return;
+    }
+    setIsRegenerating(true);
+    try {
+      const { error } = await supabase.functions.invoke('ingest-audio', {
+        body: {
+          meeting_id: meeting.id,
+          is_chunk: false,
+          skip_device_reset: true,
+        },
+      });
+      if (error) throw error;
+      await fetchMeetingDetail();
+      showToast('Ringkasan rapat berhasil diperbarui secara mendalam.');
+    } catch (err) {
+      console.error('Failed to regenerate summary:', err);
+      showToast('Gagal memperbarui ringkasan rapat.', 'error');
+    } finally {
+      setIsRegenerating(false);
+    }
   }
 
   // Export functions
@@ -411,18 +437,84 @@ ${meeting.transcript || 'Transkrip tidak tersedia.'}
             {/* Left Column: Executive Summary (7 Cols) */}
             <div className="lg:col-span-7 flex flex-col gap-5">
               <article className="p-6 rounded-[24px] glass-card flex flex-col gap-4 relative overflow-hidden">
-                <div className="flex items-center justify-between pb-2 border-b border-black/[0.05] dark:border-white/[0.06]">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-black/[0.05] dark:border-white/[0.06]">
                   <span className="text-xs uppercase tracking-wider text-on-surface-variant/90 font-semibold">
-                    RINGKASAN RAPAT
+                    RINGKASAN &amp; POIN PEMBAHASAN RAPAT
                   </span>
-                  <div className="w-7 h-7 rounded-full bg-amber-500 text-neutral-950 flex items-center justify-center shadow-sm">
-                    <span className="material-symbols-outlined text-[16px]">description</span>
+                  <div className="flex items-center gap-2">
+                    {meeting.transcript && (
+                      <button
+                        type="button"
+                        onClick={handleRegenerateSummary}
+                        disabled={isRegenerating}
+                        className="px-3 py-1.5 min-h-[36px] rounded-xl glass-subtle text-xs font-semibold text-on-surface hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-all inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        title="Buat ulang ringkasan mendalam dari transkrip"
+                      >
+                        <span
+                          className={`material-symbols-outlined text-[15px] text-primary ${
+                            isRegenerating ? 'animate-spin' : ''
+                          }`}
+                        >
+                          autorenew
+                        </span>
+                        <span>{isRegenerating ? 'Menyusun...' : 'Perbarui Ringkasan'}</span>
+                      </button>
+                    )}
+                    <div className="w-7 h-7 rounded-full bg-amber-500 text-neutral-950 flex items-center justify-center shadow-sm">
+                      <span className="material-symbols-outlined text-[16px]">description</span>
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-space-sm text-on-surface font-body-md text-body-md leading-relaxed whitespace-pre-line">
-                  {meeting.summary || 'Belum ada ringkasan untuk rapat ini.'}
-                </div>
+                {meeting.summary ? (
+                  <div className="flex flex-col gap-2.5 text-on-surface font-body-md text-body-md leading-relaxed">
+                    {meeting.summary.split('\n').map((rawLine, idx) => {
+                      const line = rawLine.trim();
+                      if (!line) return null;
+
+                      const cleanedLine = line.replace(/^\*\*|\*\*$/g, '').replace(/^#{1,4}\s*/, '');
+                      const isTopicHeading =
+                        /^\d+\.\s+/.test(cleanedLine) ||
+                        /^Ringkasan Utama:?$/i.test(cleanedLine) ||
+                        (line.startsWith('**') && line.endsWith('**')) ||
+                        line.startsWith('###');
+                      const isBullet = /^[-•*]\s+/.test(line);
+
+                      if (isTopicHeading) {
+                        return (
+                          <h3
+                            key={idx}
+                            className="font-bold text-sm sm:text-base text-on-surface mt-3 first:mt-0 pt-2 first:pt-0 border-t first:border-t-0 border-black/[0.05] dark:border-white/[0.06]"
+                          >
+                            {cleanedLine}
+                          </h3>
+                        );
+                      }
+
+                      if (isBullet) {
+                        const bulletText = line.replace(/^[-•*]\s+/, '').replace(/\*\*(.*?)\*\*/g, '$1');
+                        return (
+                          <div key={idx} className="flex items-start gap-2.5 pl-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-2 flex-shrink-0" />
+                            <p className="text-sm text-on-surface leading-relaxed flex-1">
+                              {bulletText}
+                            </p>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <p key={idx} className="text-sm text-on-surface leading-relaxed">
+                          {cleanedLine}
+                        </p>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-sm text-on-surface-variant italic">
+                    Belum ada ringkasan untuk rapat ini.
+                  </p>
+                )}
               </article>
             </div>
 

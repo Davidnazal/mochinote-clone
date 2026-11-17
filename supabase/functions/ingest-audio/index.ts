@@ -46,14 +46,18 @@ function cleanWhisperSegments(whisperPayload: any): string {
     .trim();
 }
 
-function buildSummarizerInput(fullText: string, maxChars = 15000): string {
+function buildSummarizerInput(fullText: string, maxChars = 22000): string {
   if (fullText.length <= maxChars) return fullText;
-  const partLen = Math.floor(maxChars / 3);
-  const startPart = fullText.slice(0, partLen);
-  const midStart = Math.floor(fullText.length / 2) - Math.floor(partLen / 2);
-  const midPart = fullText.slice(midStart, midStart + partLen);
-  const endPart = fullText.slice(fullText.length - partLen);
-  return `${startPart}\n...\n${midPart}\n...\n${endPart}`;
+  // Distribute 8 even segments across the entire transcript so every topic is captured
+  const segmentsCount = 8;
+  const segLen = Math.floor(maxChars / segmentsCount);
+  const step = Math.floor((fullText.length - segLen) / (segmentsCount - 1));
+  const parts: string[] = [];
+  for (let i = 0; i < segmentsCount; i++) {
+    const start = i * step;
+    parts.push(fullText.slice(start, start + segLen));
+  }
+  return parts.join("\n...\n");
 }
 
 Deno.serve(async (req: Request) => {
@@ -228,23 +232,33 @@ Deno.serve(async (req: Request) => {
 
     // 2. Call Groq LLM for Structured Summarization if API key & speech transcript are available
     if (groqApiKey && cleanedSpeechTranscript) {
-      const condensedForPrompt = buildSummarizerInput(cleanedSpeechTranscript, 15000);
-      const prompt = `Kamu adalah asisten notulensi rapat cerdas. Analisis transkrip percakapan berikut dan hasilkan JSON persis dalam format:
+      const condensedForPrompt = buildSummarizerInput(cleanedSpeechTranscript, 22000);
+      const prompt = `Kamu adalah notulis rapat profesional. Tugasmu adalah menyusun notulensi rapat yang LENGKAP, MENDALAM, dan DETAIL dalam Bahasa Indonesia berdasarkan transkrip berikut.
+
+JANGAN hanya menulis "Rapat ini membahas tentang X dan Y". Kamu WAJIB menguraikan ISI PEMBAHASAN secara mendalam: apa saja poin penting yang disampaikan pembicara, latar belakang masalah, argumen/penjelasan, contoh kasus, data/angka yang disebutkan, hingga kesimpulan pada setiap topik.
+
+Hasilkan JSON valid persis dengan struktur berikut:
 {
-  "summary": "ringkasan eksekutif 2-3 paragraf dalam Bahasa Indonesia",
-  "sentiment": "Produktif",
-  "urgency": "Normal",
-  "decisions": ["poin kesepakatan atau kesimpulan penting 1", "poin 2"],
+  "summary": "Tuliskan ringkasan mendalam dengan format terstruktur berikut (gunakan baris baru \\n):\n\nRingkasan Utama:\n[1 paragraf padat yang merangkum konteks, tujuan, dan benang merah keseluruhan pembicaraan]\n\n1. [Nama Topik / Bahasan Pertama]\n- [Poin penting 1: jelaskan detail isi bahasan, alasan, contoh, atau masalah yang diungkapkan]\n- [Poin penting 2: jelaskan argumen, tanggapan, atau rincian teknis yang dibahas]\n- [Poin penting 3: jelaskan solusi atau pandangan yang disampaikan pada topik ini]\n\n2. [Nama Topik / Bahasan Kedua]\n- [Poin penting 1 beserta penjelasan detailnya]\n- [Poin penting 2 beserta penjelasan detailnya]\n\n(Buat seluruh topik yang dibahas di transkrip secara berurutan, misalnya 3 sampai 6 topik sesuai isi percakapan)",
+  "sentiment": "Produktif / Kondusif / Kritis / Informatif",
+  "urgency": "Low / Normal / Urgent",
+  "decisions": [
+    "Tuliskan kesimpulan, kesepakatan, atau poin prinsip penting secara spesifik dan jelas konteksnya"
+  ],
   "action_items": [
-    { "task": "deskripsi tindak lanjut", "assignee": "nama orang atau Tim" }
+    {
+      "task": "Deskripsi tindakan atau langkah konkret yang perlu dilakukan beserta detailnya",
+      "assignee": "Nama orang, peran, atau Tim terkait"
+    }
   ]
 }
 
-Aturan Penanganan:
-- Analisis transkrip secara objektif.
-- Abaikan kata repetitif akibat kebisingan mikrofon dan fokus pada esensi pembicaraan.
+Aturan Penting:
+1. Jangan membuat ringkasan yang terlalu singkat atau terlalu umum. Setiap topik harus memiliki rincian poin-poin pembahasannya secara jelas dan konkret.
+2. Abaikan pengulangan kata akibat jeda mikrofon atau kesalahan ucap, namun jangan melewatkan substansi pembicaraan.
+3. Pastikan keluaran berupa objek JSON yang valid.
 
-Transkrip:
+Transkrip Percakapan:
 ${condensedForPrompt}`;
 
       const modelsToTry = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"];
@@ -267,7 +281,15 @@ ${condensedForPrompt}`;
             const llamaJson = await llamaRes.json();
             const content = llamaJson.choices?.[0]?.message?.content;
             if (content) {
-              parsedResult = JSON.parse(content);
+              const rawParsed = JSON.parse(content);
+              if (Array.isArray(rawParsed.summary)) {
+                rawParsed.summary = rawParsed.summary.join("\n\n");
+              } else if (rawParsed.summary && typeof rawParsed.summary === "object") {
+                rawParsed.summary = Object.entries(rawParsed.summary)
+                  .map(([k, v]) => `${k}:\n${Array.isArray(v) ? v.map((i) => `- ${i}`).join("\n") : v}`)
+                  .join("\n\n");
+              }
+              parsedResult = rawParsed;
               break;
             }
           }
@@ -298,6 +320,7 @@ ${condensedForPrompt}`;
     if (mError) throw mError;
 
     if (parsedResult.decisions && parsedResult.decisions.length > 0) {
+      await supabaseClient.from("decisions").delete().eq("meeting_id", meeting_id);
       const decisionRows = parsedResult.decisions.map((d: string) => ({
         meeting_id,
         content: d,
@@ -306,6 +329,7 @@ ${condensedForPrompt}`;
     }
 
     if (parsedResult.action_items && parsedResult.action_items.length > 0) {
+      await supabaseClient.from("action_items").delete().eq("meeting_id", meeting_id);
       const actionRows = parsedResult.action_items.map((a: any) => ({
         meeting_id,
         task: a.task,
