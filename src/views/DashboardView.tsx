@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import type { MeetingWithCounts } from '../types/database';
-import { MetricCardSkeleton } from '../components/ui/Skeleton';
+import { MetricCardSkeleton, MeetingListSkeleton } from '../components/ui/Skeleton';
 import { AudioUploadModal } from '../components/ui/AudioUploadModal';
 import { Modal } from '../components/ui/Modal';
 import { Toast } from '../components/ui/Toast';
@@ -460,12 +460,18 @@ export function DashboardView() {
               <div className="col-span-2 text-right">Hasil &amp; Detail</div>
             </div>
 
+            <div role="status" aria-live="polite" className="sr-only">
+              {isLoading ? 'Memuat data ringkasan dan daftar riwayat rapat...' : ''}
+            </div>
+
             {/* Meetings Rows */}
-            <div className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.06]" id="meetings-list">
+            <div
+              className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.06]"
+              id="meetings-list"
+              aria-busy={isLoading}
+            >
               {isLoading ? (
-                <div className="p-8 text-center text-on-surface-variant font-body-md">
-                  Memuat daftar riwayat rapat...
-                </div>
+                <MeetingListSkeleton rows={8} />
               ) : filteredMeetings.length === 0 ? (
                 <div className="py-16 text-center text-on-surface-variant flex flex-col items-center justify-center">
                   <div className="w-14 h-14 rounded-2xl glass-subtle flex items-center justify-center mb-3">
