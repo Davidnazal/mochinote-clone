@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
@@ -6,9 +7,16 @@ import { ProtectedRoute } from './components/layout/ProtectedRoute';
 import { Navbar } from './components/layout/Navbar';
 import { DemoBar } from './components/layout/DemoBar';
 import { DashboardView } from './views/DashboardView';
-import { LiveMeetingView } from './views/LiveMeetingView';
-import { MeetingDetailView } from './views/MeetingDetailView';
-import { LoginView } from './views/LoginView';
+
+const LiveMeetingView = lazy(() =>
+  import('./views/LiveMeetingView').then((m) => ({ default: m.LiveMeetingView }))
+);
+const MeetingDetailView = lazy(() =>
+  import('./views/MeetingDetailView').then((m) => ({ default: m.MeetingDetailView }))
+);
+const LoginView = lazy(() =>
+  import('./views/LoginView').then((m) => ({ default: m.LoginView }))
+);
 
 function AppLayout() {
   const location = useLocation();
@@ -18,7 +26,7 @@ function AppLayout() {
     <div className="relative min-h-screen text-on-surface font-sans flex flex-col antialiased transition-colors duration-200 selection:bg-primary/20 overflow-x-hidden">
       {/* Background Image (/img/v996-012.jpg) + Adaptive Theme Overlay */}
       <div
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-cover bg-center bg-fixed"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-cover bg-center"
         style={{ backgroundImage: "url('/img/v996-012.jpg')" }}
         aria-hidden="true"
       >
@@ -30,33 +38,35 @@ function AppLayout() {
       {!isLoginPage && <DemoBar />}
 
       <main className="relative z-10 flex-1 w-full bg-transparent transition-colors duration-200">
-        <Routes>
-          <Route path="/login" element={<LoginView />} />
-          <Route
-            path="/"
-            element={
-              <ProtectedRoute>
-                <DashboardView />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/meeting/live"
-            element={
-              <ProtectedRoute>
-                <LiveMeetingView />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/meeting/:id"
-            element={
-              <ProtectedRoute>
-                <MeetingDetailView />
-              </ProtectedRoute>
-            }
-          />
-        </Routes>
+        <Suspense fallback={null}>
+          <Routes>
+            <Route path="/login" element={<LoginView />} />
+            <Route
+              path="/"
+              element={
+                <ProtectedRoute>
+                  <DashboardView />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/meeting/live"
+              element={
+                <ProtectedRoute>
+                  <LiveMeetingView />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/meeting/:id"
+              element={
+                <ProtectedRoute>
+                  <MeetingDetailView />
+                </ProtectedRoute>
+              }
+            />
+          </Routes>
+        </Suspense>
       </main>
 
       <footer className="relative z-10 w-full glass-subtle border-t border-white/60 dark:border-white/10 transition-colors duration-200">

@@ -38,17 +38,26 @@ export function DashboardView() {
       if (!silent) setIsLoading(true);
       setErrorMessage(null);
 
-      // 1. Fetch meetings with counts
-      const { data: meetingsData, error: mError } = await supabase
-        .from('meetings')
-        .select(`
-          *,
-          action_items (id, is_completed),
-          decisions (id)
-        `)
-        .order('started_at', { ascending: false });
+      // Fetch meetings with counts and action items in parallel
+      const [
+        { data: meetingsData, error: mError },
+        { data: pendingData, error: pError },
+      ] = await Promise.all([
+        supabase
+          .from('meetings')
+          .select(`
+            *,
+            action_items (id, is_completed),
+            decisions (id)
+          `)
+          .order('started_at', { ascending: false }),
+        supabase
+          .from('action_items')
+          .select('id, is_completed'),
+      ]);
 
       if (mError) throw mError;
+      if (pError) throw pError;
 
       // Transform counts
       const transformed: MeetingWithCounts[] = (meetingsData || []).map((m: any) => {
@@ -65,13 +74,6 @@ export function DashboardView() {
       });
 
       setMeetings(transformed);
-
-      // 2. Fetch pending & total action items
-      const { data: pendingData, error: pError } = await supabase
-        .from('action_items')
-        .select('id, is_completed');
-
-      if (pError) throw pError;
 
       const totalItems = (pendingData || []).length;
       const pendingItems = (pendingData || []).filter((a: any) => !a.is_completed).length;
@@ -471,7 +473,7 @@ export function DashboardView() {
               aria-busy={isLoading}
             >
               {isLoading ? (
-                <MeetingListSkeleton rows={8} />
+                <MeetingListSkeleton rows={2} />
               ) : filteredMeetings.length === 0 ? (
                 <div className="py-16 text-center text-on-surface-variant flex flex-col items-center justify-center">
                   <div className="w-14 h-14 rounded-2xl glass-subtle flex items-center justify-center mb-3">

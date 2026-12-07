@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { useAuth } from './AuthContext';
 import type { DeviceStatus, DeviceState } from '../types/database';
 
 interface DeviceContextType {
@@ -25,6 +26,7 @@ const STORAGE_START_KEY = 'mochi_active_meeting_start_ms';
 const STORAGE_STATE_KEY = 'mochi_last_known_device_state';
 
 export function DeviceProvider({ children }: { children: ReactNode }) {
+  const { user, loading: authLoading } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const isDemoUrl = searchParams.get('demo') === 'true';
 
@@ -159,40 +161,66 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     }
   }, [resetMeetingTimer, stopAndResetMeetingTimer]);
 
-  // Poll device status every 3 seconds + initial load so dashboard is always in sync with ESP32
+  // Defer initial device polling by 1500ms when authenticated so unauthenticated routes never send 401 requests
   useEffect(() => {
-    fetchDeviceAndActiveMeeting();
-    const pollInterval = setInterval(fetchDeviceAndActiveMeeting, 3000);
-    return () => clearInterval(pollInterval);
-  }, [fetchDeviceAndActiveMeeting]);
+    if (!user) {
+      setIsHeartbeatFresh(false);
+    }
+    if (authLoading || !user) {
+      return;
+    }
 
-  // Subscribe to realtime device_status changes via Supabase CDC
-  useEffect(() => {
-    const channel = supabase
-      .channel('device_status_channel')
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'device_status',
-          filter: 'id=eq.mochi-01',
-        },
-        (payload) => {
-          const updated = payload.new as DeviceStatus;
-          if (updated) {
-            setDeviceStatus(updated);
-            const age = Math.abs(Date.now() - new Date(updated.updated_at).getTime());
-            setIsHeartbeatFresh(age <= 35000);
-          }
-        }
-      )
-      .subscribe();
+    let pollInterval: ReturnType<typeof setInterval> | undefined;
+    const startTimer = setTimeout(() => {
+      fetchDeviceAndActiveMeeting();
+      pollInterval = setInterval(fetchDeviceAndActiveMeeting, 3000);
+    }, 1500);
 
     return () => {
-      supabase.removeChannel(channel);
+      clearTimeout(startTimer);
+      if (pollInterval !== undefined) {
+        clearInterval(pollInterval);
+      }
     };
-  }, []);
+  }, [authLoading, user, fetchDeviceAndActiveMeeting]);
+
+  // Defer realtime device_status subscription by 1500ms when authenticated
+  useEffect(() => {
+    if (authLoading || !user) {
+      return;
+    }
+
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    const subscribeTimer = setTimeout(() => {
+      channel = supabase
+        .channel('device_status_channel')
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'device_status',
+            filter: 'id=eq.mochi-01',
+          },
+          (payload) => {
+            const updated = payload.new as DeviceStatus;
+            if (updated) {
+              setDeviceStatus(updated);
+              const age = Math.abs(Date.now() - new Date(updated.updated_at).getTime());
+              setIsHeartbeatFresh(age <= 35000);
+            }
+          }
+        )
+        .subscribe();
+    }, 1500);
+
+    return () => {
+      clearTimeout(subscribeTimer);
+      if (channel) {
+        supabase.removeChannel(channel);
+      }
+    };
+  }, [authLoading, user]);
 
   // Forward stopwatch tick every 1s:
   // - STOPPED at 00:00 when device is 'idle'
